@@ -33,8 +33,6 @@ DARK_PALETTE_OVERRIDES = {
     # Keep the original palette layout and compression characteristics. Change
     # only the dark surfaces and neutral text colors used by TempleOS windows.
     0: "0x222222222222",  # charcoal, not pure black
-    8: "0x444444444444",  # dark gray surface
-    15: "0xEEEEEEEEEEEE", # soft white text
 }
 
 
@@ -304,7 +302,7 @@ def arc_compress(source: bytes) -> bytes:
 
 
 def theme_source(source: bytes) -> bytes:
-    """Patch the four neutral colors without changing the source layout."""
+    """Patch the default background color without changing the source layout."""
     text = source.decode("latin1")
     pattern = re.compile(
         r"public\s+CBGR48\s+gr_palette_std\s*\[\s*COLORS_NUM\s*\]\s*=\s*\{.*?\};",
@@ -326,8 +324,8 @@ def theme_source(source: bytes) -> bytes:
         initializer = initializer[:old.start()] + replacement + initializer[old.end():]
 
     updated = text[:match.start()] + initializer + text[match.end():]
-    if updated == text or "0x222222222222" not in updated or "0xEEEEEEEEEEEE" not in updated:
-        raise ValueError("Dark palette substitutions were not applied")
+    if updated == text or "0x222222222222" not in updated:
+        raise ValueError("Dark palette substitution was not applied")
     return updated.encode("latin1")
 
 def patch_usb_image(base_path: Path, output_path: Path) -> dict:
@@ -411,9 +409,7 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     check_offset = (check_base + check_cluster) * BLOCK
     check_bytes = bytes(inner_iso[check_offset:check_offset + check_size])
     check_source = arc_expand(check_bytes) if palette_path.casefold().endswith(".z") else check_bytes
-    if (check_source != modified_source
-            or b"0x222222222222" not in check_source
-            or b"0xEEEEEEEEEEEE" not in check_source):
+    if check_source != modified_source or b"0x222222222222" not in check_source:
         raise ValueError("Patched palette verification failed")
 
     # Replace only the original ISO payload; loader markers and outer image stay intact.
