@@ -6,6 +6,9 @@ on:
     paths:
       - "README.md"
       - "tools/**"
+      - "tests/**"
+      - "sound/**"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -18,6 +21,9 @@ jobs:
     steps:
       - name: Check out main
         uses: actions/checkout@v4
+
+      - name: Verify Visual Studio-inspired palette patch
+        run: python3 -m unittest discover -s tests -v
 
       - name: Install QEMU and validation tools
         run: |

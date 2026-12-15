@@ -4,9 +4,9 @@ A dark-gray theme edition of TempleOS. The project keeps the original TempleOS b
 
 ## Theme
 
-The default palette uses a charcoal desktop (**#181818**), dark window backgrounds (**#242424**), dark gray panels/menus (**#3A3A3A**), and readable light-blue foreground text (**#8CB4FF**). Neutral raised surfaces use **#555555**. It is dark gray rather than pure black.
+The full 16-color palette is now inspired by Visual Studio Dark: charcoal editor surfaces, blue and cyan accents, teal, green, purple, warm orange strings, yellow highlights, readable soft-white text, and a muted gray. It remains dark gray rather than pure black.
 
-The theme is applied to the original `Adam/Gr/GrPalette.HC` source inside the embedded TempleOS image. Kernel behavior, the HolyC compiler, editors, commands, and applications are not intentionally modified.
+The palette is applied to the original `Adam/Gr/GrPalette.HC` source inside the embedded TempleOS image. It recolors existing TempleOS palette-based output and explicit DolDoc highlights; it does **not** add a parser-driven HolyC syntax highlighter to the plain-text editor.
 
 ## Download the bootable USB image
 
@@ -18,6 +18,14 @@ The build produces **`TempleOS-Dark.img`**, a raw USB disk image. It does not pr
 4. Write the `.img` to a USB drive with balenaEtcher, Raspberry Pi Imager, or Rufus in DD mode. Writing the image erases the selected USB drive.
 
 The image is based on the vanilla TempleOS USB RAM-disk loader. The operating system runs from RAM; changes made during a live session are not automatically saved to the USB drive.
+
+## Feature status
+
+- `sound/` is the repository drop-folder for future `.wav` tracks. The current boot image does not yet include a WAV playback engine, so adding tracks there does not make them play in TempleOS.
+- The USB image boots TempleOS as a RAM disk. Files written during a live session are not automatically persisted to the USB stick; persistent USB storage needs a runtime USB mass-storage driver and a mounted writable device.
+- Mouse movement remains on the stock input path. A smoother cursor requires a kernel-side movement/interpolation change, not just a palette edit.
+
+These limitations are tracked in [the implementation status note](docs/IMPLEMENTATION_STATUS.md).
 
 ## QEMU
 
