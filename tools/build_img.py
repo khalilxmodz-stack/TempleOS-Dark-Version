@@ -30,9 +30,12 @@ PALETTE_PATHS = (
 # RGB values for TempleOS palette indices 0..15.
 # Index 0 is charcoal (not pure black); index 15 is soft white.
 DARK_PALETTE_OVERRIDES = {
-    # Keep the original palette layout and compression characteristics. Change
-    # only the dark surfaces and neutral text colors used by TempleOS windows.
-    0: "0x333333333333",  # charcoal, not pure black
+    # Charcoal desktop, dark window/menu surfaces, and readable light-blue text.
+    0: "0x181818181818",  # outer desktop background
+    1: "0x8C8CB4B4FFFF",  # readable light blue foreground
+    7: "0x3A3A3A3A3A3A",  # dark gray panels and menus
+    8: "0x555555555555",  # raised/neutral gray
+    15: "0x242424242424", # dark window background (replaces white)
 }
 
 
@@ -367,8 +370,10 @@ def theme_source(source: bytes) -> bytes:
         initializer = initializer[:old.start()] + replacement + initializer[old.end():]
 
     updated = text[:match.start()] + initializer + text[match.end():]
-    if updated == text or "0x333333333333" not in updated:
-        raise ValueError("Dark palette substitution was not applied")
+    if (updated == text
+            or any(value.encode("ascii") not in updated.encode("latin1")
+                   for value in DARK_PALETTE_OVERRIDES.values())):
+        raise ValueError("Complete dark palette substitutions were not applied")
     return updated.encode("latin1")
 
 def patch_usb_image(base_path: Path, output_path: Path) -> dict:
@@ -461,8 +466,10 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     check_offset = (check_base + check_cluster) * BLOCK
     check_bytes = bytes(inner_iso[check_offset:check_offset + check_size])
     check_source = arc_expand(check_bytes) if palette_path.casefold().endswith(".z") else check_bytes
-    if check_source != modified_source or b"0x333333333333" not in check_source:
-        raise ValueError("Patched palette verification failed")
+    if (check_source != modified_source
+            or any(value.encode("ascii") not in check_source
+                   for value in DARK_PALETTE_OVERRIDES.values())):
+        raise ValueError("Patched dark palette verification failed")
 
     # Replace only the original ISO payload; loader markers and outer image stay intact.
     absolute_iso_start = wrapper_offset + iso_start_in_wrapper
