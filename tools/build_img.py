@@ -32,7 +32,7 @@ PALETTE_PATHS = (
 DARK_PALETTE_OVERRIDES = {
     # Keep the original palette layout and compression characteristics. Change
     # only the dark surfaces and neutral text colors used by TempleOS windows.
-    0: "0x222222222222",  # charcoal, not pure black
+    0: "0x333333333333",  # charcoal, not pure black
 }
 
 
@@ -324,7 +324,7 @@ def theme_source(source: bytes) -> bytes:
         initializer = initializer[:old.start()] + replacement + initializer[old.end():]
 
     updated = text[:match.start()] + initializer + text[match.end():]
-    if updated == text or "0x222222222222" not in updated:
+    if updated == text or "0x333333333333" not in updated:
         raise ValueError("Dark palette substitution was not applied")
     return updated.encode("latin1")
 
@@ -409,7 +409,7 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     check_offset = (check_base + check_cluster) * BLOCK
     check_bytes = bytes(inner_iso[check_offset:check_offset + check_size])
     check_source = arc_expand(check_bytes) if palette_path.casefold().endswith(".z") else check_bytes
-    if check_source != modified_source or b"0x222222222222" not in check_source:
+    if check_source != modified_source or b"0x333333333333" not in check_source:
         raise ValueError("Patched palette verification failed")
 
     # Replace only the original ISO payload; loader markers and outer image stay intact.
