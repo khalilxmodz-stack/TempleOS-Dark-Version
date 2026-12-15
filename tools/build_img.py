@@ -29,24 +29,16 @@ PALETTE_PATHS = (
 
 # RGB values for TempleOS palette indices 0..15.
 # Index 0 is charcoal (not pure black); index 15 is soft white.
-DARK_RGB = (
-    (0x18, 0x19, 0x1D),  # 0: charcoal background
-    (0x3D, 0x63, 0x98),  # 1: muted blue
-    (0x3D, 0x7A, 0x55),  # 2: muted green
-    (0x2D, 0x7B, 0x79),  # 3: muted cyan
-    (0xA0, 0x4D, 0x4D),  # 4: muted red
-    (0x86, 0x59, 0x91),  # 5: muted purple
-    (0x91, 0x6D, 0x42),  # 6: warm brown
-    (0xB5, 0xB8, 0xBE),  # 7: light gray
-    (0x43, 0x45, 0x4A),  # 8: dark gray
-    (0x78, 0xA5, 0xE4),  # 9: light blue
-    (0x87, 0xC7, 0x91),  # 10: light green
-    (0x70, 0xCD, 0xC5),  # 11: light cyan
-    (0xF0, 0x83, 0x83),  # 12: light red
-    (0xC2, 0x9B, 0xD6),  # 13: light purple
-    (0xE4, 0xC9, 0x76),  # 14: soft yellow
-    (0xF0, 0xF0, 0xF0),  # 15: soft white
-)
+DARK_PALETTE_OVERRIDES = {
+    # Keep the original palette layout and compression characteristics. Change
+    # only the dark surfaces and neutral text colors used by TempleOS windows.
+    0: "0x222222222222",  # charcoal, not pure black
+    7: "0xBBBBBBBBBBBB",  # light gray text
+    8: "0x444444444444",  # dark gray surface
+    15: "0xEEEEEEEEEEEE", # soft white text
+}
+
+
 
 
 def sha256(data: bytes) -> str:
@@ -313,29 +305,31 @@ def arc_compress(source: bytes) -> bytes:
 
 
 def theme_source(source: bytes) -> bytes:
+    """Patch the four neutral colors without changing the source layout."""
     text = source.decode("latin1")
-    rgb48 = []
-    for red, green, blue in DARK_RGB:
-        packed = ((red * 257) << 32) | ((green * 257) << 16) | (blue * 257)
-        rgb48.append(f"0x{packed:012X}")
-    rows = ",\n".join("  " + ", ".join(rgb48[i:i + 4]) for i in range(0, 16, 4))
-    replacement = (
-        "public CBGR48 gr_palette_std[COLORS_NUM]={\n"
-        "  // TempleOS Dark Edition: charcoal base with readable muted accents.\n"
-        f"{rows}\n"
-        "};"
-    )
     pattern = re.compile(
         r"public\s+CBGR48\s+gr_palette_std\s*\[\s*COLORS_NUM\s*\]\s*=\s*\{.*?\};",
         re.DOTALL,
     )
-    updated, count = pattern.subn(lambda _match: replacement, text)
-    if count != 1:
-        raise ValueError(f"Expected one gr_palette_std initializer, found {count}")
-    if updated == text:
-        raise ValueError("Palette source was not changed")
-    return updated.encode("latin1")
+    match = pattern.search(text)
+    if not match or len(pattern.findall(text)) != 1:
+        raise ValueError("Expected exactly one gr_palette_std initializer")
 
+    initializer = match.group(0)
+    values = list(re.finditer(r"0x[0-9A-Fa-f]{12}", initializer))
+    if len(values) != 16:
+        raise ValueError(f"Expected 16 palette values, found {len(values)}")
+
+    # Apply replacements from right to left so all original whitespace,
+    # commas, comments, and line breaks remain byte-for-byte unchanged.
+    for index, replacement in sorted(DARK_PALETTE_OVERRIDES.items(), reverse=True):
+        old = values[index]
+        initializer = initializer[:old.start()] + replacement + initializer[old.end():]
+
+    updated = text[:match.start()] + initializer + text[match.end():]
+    if updated == text or "0x222222222222" not in updated or "0xEEEEEEEEEEEE" not in updated:
+        raise ValueError("Dark palette substitutions were not applied")
+    return updated.encode("latin1")
 
 def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     image = bytearray(base_path.read_bytes())
@@ -418,7 +412,9 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     check_offset = (check_base + check_cluster) * BLOCK
     check_bytes = bytes(inner_iso[check_offset:check_offset + check_size])
     check_source = arc_expand(check_bytes) if palette_path.casefold().endswith(".z") else check_bytes
-    if check_source != modified_source or b"TempleOS Dark Edition" not in check_source:
+    if (check_source != modified_source
+            or b"0x222222222222" not in check_source
+            or b"0xEEEEEEEEEEEE" not in check_source):
         raise ValueError("Patched palette verification failed")
 
     # Replace only the original ISO payload; loader markers and outer image stay intact.
