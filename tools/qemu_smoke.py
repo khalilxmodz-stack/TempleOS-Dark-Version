@@ -55,6 +55,18 @@ def ppm_has_visible_content(path: Path) -> bool:
     visible = sum(1 for value in sample if value > 32)
     if visible < 100:
         raise RuntimeError("QEMU screenshot is almost entirely black")
+
+    # The TinkerOS exception/debugger screen is monochrome. A successfully
+    # initialized TempleOS/TinkerOS desktop uses several palette colors.
+    colors = {
+        tuple(pixels[index:index + 3])
+        for index in range(0, expected, 3)
+    }
+    if len(colors) < 6:
+        raise RuntimeError(
+            "QEMU reached a monochrome screen (likely debugger/exception), "
+            f"only {len(colors)} distinct colors were rendered"
+        )
     return True
 
 
@@ -74,7 +86,8 @@ def main() -> int:
         monitor_path = os.path.join(tmp, "monitor.sock")
         log_path = os.path.join(tmp, "qemu.log")
         command_line = [
-            qemu, "-machine", "pc,accel=tcg", "-m", "512M", "-smp", "1",
+            qemu, "-machine", "pc", "-accel", "tcg,thread=multi",
+            "-m", "2G", "-smp", "4",
             "-drive", f"if=none,id=usbdrive,format=raw,file={image}",
             "-device", "piix3-usb-uhci,id=uhci",
             "-device", "usb-storage,drive=usbdrive,bus=uhci.0",
