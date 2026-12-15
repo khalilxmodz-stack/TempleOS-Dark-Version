@@ -4,7 +4,7 @@ A dark-gray theme edition of TempleOS. The project keeps the original TempleOS b
 
 ## Theme
 
-The default palette uses a charcoal background (**#18191D**), dark gray surfaces, readable light text, and muted blue, green, teal, red, purple, and amber accents. It is dark gray rather than pure black.
+The default palette uses a charcoal background (**#333333**), dark gray surfaces, readable light text, and muted blue, green, teal, red, purple, and amber accents. It is dark gray rather than pure black.
 
 The theme is applied to the original `Adam/Gr/GrPalette.HC` source inside the embedded TempleOS image. Kernel behavior, the HolyC compiler, editors, commands, and applications are not intentionally modified.
 
