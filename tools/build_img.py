@@ -88,6 +88,49 @@ def redsea_walk(data: bytes, cluster: int, prefix: str = "", base_sector: int = 
             yield path, child_cluster, size, attr
 
 
+
+def redsea_set_file_size(data: bytearray, base_sector: int, root_cluster: int,
+                         wanted_path: str, new_size: int) -> None:
+    """Update a file's RedSea directory size without changing its allocated clusters."""
+    matches: list[int] = []
+    visited: set[int] = set()
+
+    def scan(cluster: int, prefix: str = ""):
+        if cluster in visited:
+            return
+        visited.add(cluster)
+        directory_offset = (base_sector + cluster) * BLOCK
+        if directory_offset + 64 > len(data):
+            raise ValueError(f"Directory cluster {cluster} is outside the image")
+        _attr, _name, _cluster, directory_size = struct.unpack_from(
+            "<H38sqq", data, directory_offset
+        )
+        if directory_size < 64 or directory_offset + directory_size > len(data):
+            raise ValueError(
+                f"Invalid RedSea directory size at cluster {cluster}: {directory_size}"
+            )
+        for pos in range(directory_offset, directory_offset + directory_size, 64):
+            attr, raw_name, child_cluster, _size = struct.unpack_from(
+                "<H38sqq", data, pos
+            )
+            name = raw_name.split(b"\0", 1)[0].decode("latin1").strip()
+            if not name or name in (".", ".."):
+                continue
+            path = f"{prefix}{name}"
+            if attr & 0x10:
+                scan(child_cluster, path + "/")
+            elif path.casefold() == wanted_path.casefold():
+                matches.append(pos)
+
+    scan(root_cluster)
+    if len(matches) != 1:
+        raise ValueError(
+            f"Expected one RedSea entry for {wanted_path!r}, found {len(matches)}"
+        )
+    # CDirEntry layout: attr(2), name(38), cluster(8), size(8).
+    struct.pack_into("<q", data, matches[0] + 48, new_size)
+
+
 def find_single_file(data: bytes, wanted: str):
     base_sector, root = redsea_layout(data)
     matches = [entry for entry in redsea_walk(data, root, base_sector=base_sector)
@@ -388,14 +431,23 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     else:
         replacement_file = modified_source
 
-    if len(replacement_file) > palette_size:
+    # RedSea files are contiguous. The directory size is the logical byte
+    # length, while the allocation reserves whole 512-byte sectors. Use the
+    # unused tail of the already allocated final sector when the compressed
+    # archive grows by a few bytes; do not borrow a neighboring file's blocks.
+    allocated_bytes = ((palette_size + BLOCK - 1) // BLOCK) * BLOCK
+    if len(replacement_file) > allocated_bytes:
         raise ValueError(
-            f"Dark palette archive needs {len(replacement_file)} bytes but the allocated "
-            f"file extent is only {palette_size} bytes"
+            f"Dark palette archive needs {len(replacement_file)} bytes but its "
+            f"allocated RedSea sectors hold only {allocated_bytes} bytes"
         )
-    inner_iso[palette_offset:palette_offset + palette_size] = (
-        replacement_file + b"\0" * (palette_size - len(replacement_file))
+    inner_iso[palette_offset:palette_offset + allocated_bytes] = (
+        replacement_file + b"\0" * (allocated_bytes - len(replacement_file))
     )
+    if len(replacement_file) != palette_size:
+        redsea_set_file_size(
+            inner_iso, inner_base, inner_root, palette_path, len(replacement_file)
+        )
 
     # Verify the edited source can be found and expanded again from the patched ISO.
     check_base, check_root = redsea_layout(inner_iso)
@@ -429,6 +481,7 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
         "palette_file": palette_path,
         "palette_old_bytes": palette_size,
         "palette_new_bytes": len(replacement_file),
+        "palette_allocated_bytes": allocated_bytes,
         "palette_sha256": sha256(modified_source),
     }
 
