@@ -53,24 +53,22 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def redsea_root(data: bytes) -> int:
-    """Find the RedSea boot block and return its root-directory cluster."""
+def redsea_layout(data: bytes) -> tuple[int, int]:
+    """Return (volume-start sector, root cluster) for a RedSea volume."""
     for offset in range(0, len(data) - BLOCK + 1, BLOCK):
         if data[offset + 3] == 0x88 and data[offset + 510:offset + 512] == b"\x55\xAA":
             drive_offset, _sectors, root, _bitmap = struct.unpack_from("<qqqq", data, offset + 8)
-            # RedSea stores clusters relative to the start of its volume. The
-            # boot block itself lives drive_offset sectors into that volume
-            # (88 sectors for the standard TempleOS RedSea layout).
+            # Both root and child clusters are relative to the RedSea volume.
             volume_start_sector = offset // BLOCK - drive_offset
-            absolute_root = volume_start_sector + root
-            if volume_start_sector >= 0 and root > 0 and absolute_root * BLOCK < len(data):
-                return absolute_root
+            if (volume_start_sector >= 0 and root > 0
+                    and (volume_start_sector + root) * BLOCK < len(data)):
+                return volume_start_sector, root
     raise ValueError("No valid RedSea boot block found in the image")
 
 
-def redsea_entries(data: bytes, cluster: int):
+def redsea_entries(data: bytes, cluster: int, base_sector: int = 0):
     """Yield (attributes, name, cluster, size) for one RedSea directory."""
-    offset = cluster * BLOCK
+    offset = (base_sector + cluster) * BLOCK
     if offset + 64 > len(data):
         raise ValueError(f"Directory cluster {cluster} is outside the image")
     _attr, _name, _cluster, directory_size = struct.unpack_from("<H38sqq", data, offset)
@@ -83,7 +81,7 @@ def redsea_entries(data: bytes, cluster: int):
             yield attr, name, file_cluster, size
 
 
-def redsea_walk(data: bytes, cluster: int, prefix: str = "",
+def redsea_walk(data: bytes, cluster: int, prefix: str = "", base_sector: int = 0,
                 visited: set[int] | None = None) -> Iterator[tuple[str, int, int, int]]:
     """Yield RedSea files as (path, cluster, size, attributes)."""
     if visited is None:
@@ -91,22 +89,22 @@ def redsea_walk(data: bytes, cluster: int, prefix: str = "",
     if cluster in visited:
         return
     visited.add(cluster)
-    for attr, name, child_cluster, size in redsea_entries(data, cluster):
+    for attr, name, child_cluster, size in redsea_entries(data, cluster, base_sector):
         if name in (".", "..") or child_cluster == cluster:
             continue
         path = f"{prefix}{name}"
         if attr & 0x10:
-            yield from redsea_walk(data, child_cluster, path + "/", visited)
+            yield from redsea_walk(data, child_cluster, path + "/", base_sector, visited)
         else:
             yield path, child_cluster, size, attr
 
 
 def find_single_file(data: bytes, wanted: str):
-    root = redsea_root(data)
-    matches = [entry for entry in redsea_walk(data, root)
+    base_sector, root = redsea_layout(data)
+    matches = [entry for entry in redsea_walk(data, root, base_sector=base_sector)
                if entry[0].casefold() == wanted.casefold()]
     if len(matches) != 1:
-        found = [entry[0] for entry in redsea_walk(data, root)
+        found = [entry[0] for entry in redsea_walk(data, root, base_sector=base_sector)
                  if wanted.casefold() in entry[0].casefold()]
         raise ValueError(
             f"Expected one {wanted!r} file, found {len(matches)}; nearby entries: {found[:20]}"
@@ -342,8 +340,8 @@ def theme_source(source: bytes) -> bytes:
 def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     image = bytearray(base_path.read_bytes())
     original_size = len(image)
-    outer_root = redsea_root(image)
-    outer_files = list(redsea_walk(image, outer_root))
+    outer_base, outer_root = redsea_layout(image)
+    outer_files = list(redsea_walk(image, outer_root, base_sector=outer_base))
     wrapper_matches = [
         entry for entry in outer_files
         if "templeos.iso" in entry[0].casefold()
@@ -355,7 +353,7 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
         )
 
     wrapper_path, wrapper_cluster, wrapper_size, _wrapper_attr = wrapper_matches[0]
-    wrapper_offset = wrapper_cluster * BLOCK
+    wrapper_offset = (outer_base + wrapper_cluster) * BLOCK
     if wrapper_size <= 0 or wrapper_offset + wrapper_size > len(image):
         raise ValueError("Embedded TempleOS ISO file points outside the USB image")
     wrapper_data = bytes(image[wrapper_offset:wrapper_offset + wrapper_size])
@@ -376,8 +374,8 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
         raise ValueError("Embedded payload is not the expected vanilla TempleOS ISO")
 
     palette_entry = None
-    inner_root = redsea_root(inner_iso)
-    for entry in redsea_walk(inner_iso, inner_root):
+    inner_base, inner_root = redsea_layout(inner_iso)
+    for entry in redsea_walk(inner_iso, inner_root, base_sector=inner_base):
         if entry[0].casefold() in {p.casefold() for p in PALETTE_PATHS}:
             palette_entry = entry
             break
@@ -385,7 +383,7 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
         raise ValueError("Adam/Gr/GrPalette.HC(.Z) was not found in the embedded ISO")
 
     palette_path, palette_cluster, palette_size, _palette_attr = palette_entry
-    palette_offset = palette_cluster * BLOCK
+    palette_offset = (inner_base + palette_cluster) * BLOCK
     if palette_size <= 0 or palette_offset + palette_size > len(inner_iso):
         raise ValueError("Palette file points outside the embedded TempleOS ISO")
     stored_archive = bytes(inner_iso[palette_offset:palette_offset + palette_size])
@@ -409,15 +407,16 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     )
 
     # Verify the edited source can be found and expanded again from the patched ISO.
-    check_root = redsea_root(inner_iso)
+    check_base, check_root = redsea_layout(inner_iso)
     check = [
-        entry for entry in redsea_walk(inner_iso, check_root)
+        entry for entry in redsea_walk(inner_iso, check_root, base_sector=check_base)
         if entry[0].casefold() == palette_path.casefold()
     ]
     if len(check) != 1:
         raise ValueError("Patched palette file disappeared from the RedSea directory tree")
     _path, check_cluster, check_size, _attr = check[0]
-    check_bytes = bytes(inner_iso[check_cluster * BLOCK:check_cluster * BLOCK + check_size])
+    check_offset = (check_base + check_cluster) * BLOCK
+    check_bytes = bytes(inner_iso[check_offset:check_offset + check_size])
     check_source = arc_expand(check_bytes) if palette_path.casefold().endswith(".z") else check_bytes
     if check_source != modified_source or b"TempleOS Dark Edition" not in check_source:
         raise ValueError("Patched palette verification failed")
