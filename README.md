@@ -19,6 +19,13 @@ The build produces **`TempleOS-Dark.img`**, a raw USB disk image. It does not pr
 
 The image is based on the vanilla TempleOS USB RAM-disk loader. The operating system runs from RAM; changes made during a live session are not automatically saved to the USB drive.
 
+## Upstream TempleOS source
+
+The exact upstream source snapshot is pinned as a Git submodule at `upstream/TempleOS`:
+`cia-foundation/TempleOS@c26482bb6ad3f80106d28504ec5db3c6a360732c`. The submodule preserves the original 64-bit HolyC and assembly source and the native TempleOS build scripts. CI verifies this pin and publishes a source archive with provenance in the build artifact.
+
+**Important build constraint:** upstream documents that TempleOS HolyC is compiled by the TempleOS compiler and cannot be compiled on a normal Linux host. The current GitHub runner therefore verifies and packages the source; it does not pretend to compile HolyC natively on Ubuntu. The in-OS self-hosted build path is documented in [docs/SOURCE_BUILD.md](docs/SOURCE_BUILD.md).
+
 ## Feature status
 
 - `sound/` is the repository drop-folder for future `.wav` tracks. The current boot image does not yet include a WAV playback engine, so adding tracks there does not make them play in TempleOS.

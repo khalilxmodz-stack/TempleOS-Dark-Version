@@ -21,6 +21,18 @@ jobs:
     steps:
       - name: Check out main
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Verify pinned upstream TempleOS source
+        run: python3 tools/verify_source.py --source upstream/TempleOS
+
+      - name: Archive source snapshot and provenance
+        run: |
+          mkdir -p dist
+          git -C upstream/TempleOS archive --format=tar HEAD | gzip -n > dist/TempleOS-Source.tar.gz
+          printf 'repository=https://github.com/cia-foundation/TempleOS.git\\ncommit=c26482bb6ad3f80106d28504ec5db3c6a360732c\\n' > dist/TempleOS-Source-Provenance.txt
+          sha256sum dist/TempleOS-Source.tar.gz | tee dist/TempleOS-Source.tar.gz.sha256
 
       - name: Verify Visual Studio-inspired palette patch
         run: python3 -m unittest discover -s tests -v
@@ -60,6 +72,9 @@ jobs:
           path: |
             TempleOS-Dark.img
             TempleOS-Dark-QEMU.ppm
+            dist/TempleOS-Source.tar.gz
+            dist/TempleOS-Source-Provenance.txt
+            dist/TempleOS-Source.tar.gz.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
