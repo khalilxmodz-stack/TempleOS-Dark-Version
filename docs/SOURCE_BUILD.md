@@ -41,7 +41,7 @@ Do not run the installer against a drive containing data you need: the boot/inst
 
 ## What CI does now
 
-GitHub Actions checks out the exact submodule commit, verifies the upstream build recipe and required source files, archives the source tree with a SHA-256 checksum, runs the dark-palette unit tests, and then retains the existing boot-image smoke test. The current `.img` is still generated from the upstream USB bootstrap image; it is **not yet** the output of an automated self-hosted HolyC rebuild.
+GitHub Actions checks out the exact submodule commit, verifies the upstream build recipe and required source files, archives the source tree with a SHA-256 checksum, runs the dark-palette unit tests, and then retains the existing boot-image smoke test. The current `.img` is still generated from the upstream USB bootstrap image; it is **not yet** the output of an automated self-hosted HolyC rebuild. The QEMU smoke-test process is bounded by a 180-second CI timeout so a stalled emulator reports a failure instead of hanging indefinitely.
 
 ## Next integration milestones
 
