@@ -33,7 +33,6 @@ DARK_PALETTE_OVERRIDES = {
     # Keep the original palette layout and compression characteristics. Change
     # only the dark surfaces and neutral text colors used by TempleOS windows.
     0: "0x222222222222",  # charcoal, not pure black
-    7: "0xBBBBBBBBBBBB",  # light gray text
     8: "0x444444444444",  # dark gray surface
     15: "0xEEEEEEEEEEEE", # soft white text
 }
