@@ -34,7 +34,7 @@ qemu-system-x86_64 -machine pc -m 512M -smp 1 \
 ## Hardware notes
 
 - TempleOS is a 64-bit operating system; the CPU must support x86-64.
-- Allocate at least 512 MB RAM.
+- For QEMU, allocate 2 GB RAM and 4 virtual CPU cores (the upstream TinkerOS QEMU guide uses these settings).
 - The USB image uses legacy BIOS/CSM boot, not native UEFI/Secure Boot.
 - TempleOS expects compatible VGA and PS/2 keyboard/mouse support. Some newer machines may not provide these through firmware emulation.
 - The live USB image boots to a RAM disk. It is intended for trying the system, not silently installing it onto a hard drive.
