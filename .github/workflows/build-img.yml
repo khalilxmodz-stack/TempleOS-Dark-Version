@@ -34,7 +34,10 @@ jobs:
         run: |
           mkdir -p dist
           git -C upstream/TempleOS archive --format=tar HEAD | gzip -n > dist/TempleOS-Source.tar.gz
-          printf 'repository=https://github.com/cia-foundation/TempleOS.git\\ncommit=c26482bb6ad3f80106d28504ec5db3c6a360732c\\n' > dist/TempleOS-Source-Provenance.txt
+          cat > dist/TempleOS-Source-Provenance.txt <<'EOF'
+          repository=https://github.com/cia-foundation/TempleOS.git
+          commit=c26482bb6ad3f80106d28504ec5db3c6a360732c
+          EOF
           sha256sum dist/TempleOS-Source.tar.gz | tee dist/TempleOS-Source.tar.gz.sha256
 
       - name: Verify Visual Studio-inspired palette patch
