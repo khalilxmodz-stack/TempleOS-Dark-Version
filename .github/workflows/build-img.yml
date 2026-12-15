@@ -67,7 +67,7 @@ jobs:
 
       - name: Smoke-test USB boot in QEMU
         run: |
-          python3 tools/qemu_smoke.py \
+          timeout --signal=TERM --kill-after=10s 180s python3 tools/qemu_smoke.py \
             --image TempleOS-Dark.img \
             --seconds 45 \
             --screenshot TempleOS-Dark-QEMU.ppm
