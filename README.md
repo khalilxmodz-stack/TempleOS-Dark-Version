@@ -1,2 +1,53 @@
-# TempleOS-Dark-Version
-Change Them of TempleOS
+# TempleOS Dark Edition
+
+A dark-gray theme edition of TempleOS. The project keeps the original TempleOS behavior and changes only the system's standard 16-color palette.
+
+## Theme
+
+The default palette uses a charcoal background (**#18191D**), dark gray surfaces, readable light text, and muted blue, green, teal, red, purple, and amber accents. It is dark gray rather than pure black.
+
+The theme is applied to the original `Adam/Gr/GrPalette.HC` source inside the embedded TempleOS image. Kernel behavior, the HolyC compiler, editors, commands, and applications are not intentionally modified.
+
+## Download the bootable USB image
+
+The build produces **`TempleOS-Dark.img`**, a raw USB disk image. It does not produce an ISO.
+
+1. Open the repository's **Actions** tab.
+2. Open the latest successful **Build TempleOS Dark USB image** run.
+3. Download the **TempleOS-Dark-Edition-IMG** artifact and extract `TempleOS-Dark.img`.
+4. Write the `.img` to a USB drive with balenaEtcher, Raspberry Pi Imager, or Rufus in DD mode. Writing the image erases the selected USB drive.
+
+The image is based on the vanilla TempleOS USB RAM-disk loader. The operating system runs from RAM; changes made during a live session are not automatically saved to the USB drive.
+
+## QEMU
+
+The CI workflow boots the raw image as a USB device in QEMU and saves a screenshot with the artifact. A local QEMU command is:
+
+```bash
+qemu-system-x86_64 -machine pc -m 512M -smp 1 \
+  -drive if=none,id=usbdrive,format=raw,file=TempleOS-Dark.img \
+  -device piix3-usb-uhci,id=uhci \
+  -device usb-storage,drive=usbdrive,bus=uhci.0 \
+  -boot order=c
+```
+
+## Hardware notes
+
+- TempleOS is a 64-bit operating system; the CPU must support x86-64.
+- Allocate at least 512 MB RAM.
+- The USB image uses legacy BIOS/CSM boot, not native UEFI/Secure Boot.
+- TempleOS expects compatible VGA and PS/2 keyboard/mouse support. Some newer machines may not provide these through firmware emulation.
+- The live USB image boots to a RAM disk. It is intended for trying the system, not silently installing it onto a hard drive.
+
+## Build details
+
+The GitHub Actions workflow downloads the upstream vanilla TempleOS USB image, verifies the embedded original TempleOS ISO, replaces the compressed standard palette source without changing its allocated RedSea file extent, then checks the result and smoke-tests it with QEMU.
+
+The output remains a raw `.img` file with the same byte length as the upstream USB image. The original USB loader and its embedded-image markers are preserved.
+
+## Acknowledgements
+
+- Terry A. Davis for TempleOS.
+- The TinkerOS/TempleOS USB image maintainers for the vanilla TempleOS RAM-disk USB loader used as the bootable image base.
+
+This repository is an independent theme customization; it is not an official TempleOS release.
