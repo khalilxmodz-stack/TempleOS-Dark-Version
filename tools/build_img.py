@@ -57,7 +57,7 @@ def redsea_root(data: bytes) -> int:
     """Find the RedSea boot block and return its root-directory cluster."""
     for offset in range(0, len(data) - BLOCK + 1, BLOCK):
         if data[offset + 3] == 0x88 and data[offset + 510:offset + 512] == b"\x55\xAA":
-            _drive_size, root, _bitmap, _reserved = struct.unpack_from("<qqqq", data, offset + 8)
+            _drive_size, _sectors, root, _bitmap = struct.unpack_from("<qqqq", data, offset + 8)
             if root > 0 and root * BLOCK < len(data):
                 return root
     raise ValueError("No valid RedSea boot block found in the image")
