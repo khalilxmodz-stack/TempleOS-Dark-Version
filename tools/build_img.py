@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""Patch the vanilla TempleOS USB RAM-disk image with the Dark Edition palette.
+
+The USB image is a raw, bootable disk image. Its outer RedSea filesystem contains
+the original TempleOS RedSea ISO surrounded by loader markers. This script edits
+only the source palette file inside that embedded ISO and preserves both image
+sizes and the USB loader.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import struct
+import sys
+from pathlib import Path
+from typing import Iterator
+
+BLOCK = 512
+PREFIX = b"BASESTARTBASESTART"
+SUFFIX = b"ISOENDISOENDISOEND"
+EXPECTED_ISO_SIZE = 17_350_656
+EXPECTED_ISO_MD5 = "2facf5d7cfa08de4c47aede4a64cfb44"
+PALETTE_PATHS = (
+    "Adam/Gr/GrPalette.HC.Z",
+    "Adam/Gr/GrPalette.HC",
+)
+
+# RGB values for TempleOS palette indices 0..15.
+# Index 0 is charcoal (not pure black); index 15 is soft white.
+DARK_RGB = (
+    (0x18, 0x19, 0x1D),  # 0: charcoal background
+    (0x3D, 0x63, 0x98),  # 1: muted blue
+    (0x3D, 0x7A, 0x55),  # 2: muted green
+    (0x2D, 0x7B, 0x79),  # 3: muted cyan
+    (0xA0, 0x4D, 0x4D),  # 4: muted red
+    (0x86, 0x59, 0x91),  # 5: muted purple
+    (0x91, 0x6D, 0x42),  # 6: warm brown
+    (0xB5, 0xB8, 0xBE),  # 7: light gray
+    (0x43, 0x45, 0x4A),  # 8: dark gray
+    (0x78, 0xA5, 0xE4),  # 9: light blue
+    (0x87, 0xC7, 0x91),  # 10: light green
+    (0x70, 0xCD, 0xC5),  # 11: light cyan
+    (0xF0, 0x83, 0x83),  # 12: light red
+    (0xC2, 0x9B, 0xD6),  # 13: light purple
+    (0xE4, 0xC9, 0x76),  # 14: soft yellow
+    (0xF0, 0xF0, 0xF0),  # 15: soft white
+)
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def redsea_root(data: bytes) -> int:
+    """Find the RedSea boot block and return its root-directory cluster."""
+    for offset in range(0, len(data) - BLOCK + 1, BLOCK):
+        if data[offset + 3] == 0x88 and data[offset + 510:offset + 512] == b"\x55\xAA":
+            _drive_size, root, _bitmap, _reserved = struct.unpack_from("<qqqq", data, offset + 8)
+            if root > 0 and root * BLOCK < len(data):
+                return root
+    raise ValueError("No valid RedSea boot block found in the image")
+
+
+def redsea_entries(data: bytes, cluster: int):
+    """Yield (attributes, name, cluster, size) for one RedSea directory."""
+    offset = cluster * BLOCK
+    if offset + 64 > len(data):
+        raise ValueError(f"Directory cluster {cluster} is outside the image")
+    _attr, _name, _cluster, directory_size = struct.unpack_from("<H38sqq", data, offset)
+    if directory_size < 64 or offset + directory_size > len(data):
+        raise ValueError(f"Invalid RedSea directory size at cluster {cluster}: {directory_size}")
+    for pos in range(offset, offset + directory_size, 64):
+        attr, raw_name, file_cluster, size = struct.unpack_from("<H38sqq", data, pos)
+        name = raw_name.split(b"\0", 1)[0].decode("latin1").strip()
+        if name:
+            yield attr, name, file_cluster, size
+
+
+def redsea_walk(data: bytes, cluster: int, prefix: str = "",
+                visited: set[int] | None = None) -> Iterator[tuple[str, int, int, int]]:
+    """Yield RedSea files as (path, cluster, size, attributes)."""
+    if visited is None:
+        visited = set()
+    if cluster in visited:
+        return
+    visited.add(cluster)
+    for attr, name, child_cluster, size in redsea_entries(data, cluster):
+        if name in (".", "..") or child_cluster == cluster:
+            continue
+        path = f"{prefix}{name}"
+        if attr & 0x10:
+            yield from redsea_walk(data, child_cluster, path + "/", visited)
+        else:
+            yield path, child_cluster, size, attr
+
+
+def find_single_file(data: bytes, wanted: str):
+    root = redsea_root(data)
+    matches = [entry for entry in redsea_walk(data, root)
+               if entry[0].casefold() == wanted.casefold()]
+    if len(matches) != 1:
+        found = [entry[0] for entry in redsea_walk(data, root)
+                 if wanted.casefold() in entry[0].casefold()]
+        raise ValueError(
+            f"Expected one {wanted!r} file, found {len(matches)}; nearby entries: {found[:20]}"
+        )
+    return matches[0]
+
+
+def arc_expand(archive: bytes) -> bytes:
+    """Expand TempleOS CArcCompress (LZW) archives, including CT_NONE."""
+    if len(archive) < 17:
+        raise ValueError("TempleOS archive header is truncated")
+    compressed_size, expanded_size, compression_type = struct.unpack_from("<qqB", archive, 0)
+    if not (17 <= compressed_size <= len(archive)):
+        raise ValueError(f"Invalid TempleOS archive compressed_size={compressed_size}")
+    if expanded_size < 0 or expanded_size > 4 * 1024 * 1024:
+        raise ValueError(f"Unexpected palette source size: {expanded_size}")
+    if compression_type == 1:
+        result = archive[17:17 + expanded_size]
+        if len(result) != expanded_size:
+            raise ValueError("Uncompressed TempleOS archive is truncated")
+        return result
+    if compression_type not in (2, 3):
+        raise ValueError(f"Unsupported TempleOS compression type: {compression_type}")
+
+    max_bits = 12
+    table_size = 1 << max_bits
+    base = [0] * table_size
+    chars = [0] * table_size
+    next_link = [None] * (2 * table_size)
+    min_bits = 7 if compression_type == 2 else 8
+    min_entry = 1 << min_bits
+    state = {
+        "free_idx": min_entry,
+        "nbits": min_bits + 1,
+        "current": None,
+        "next": None,
+        "current_bits": 0,
+        "used": True,
+    }
+    state["limit"] = 1 << state["nbits"]
+
+    def get_entry():
+        if not state["used"]:
+            return
+        index = state["free_idx"]
+        state["used"] = False
+        state["current"] = state["next"]
+        state["current_bits"] = state["nbits"]
+        if state["nbits"] < max_bits:
+            state["next"] = index
+            index += 1
+            if index == state["limit"]:
+                state["nbits"] += 1
+                state["limit"] = 1 << state["nbits"]
+        else:
+            while True:
+                index += 1
+                if index == state["limit"]:
+                    index = min_entry
+                if next_link[table_size + index] is None:
+                    break
+            state["next"] = index
+            link = table_size + base[index]
+            while link is not None:
+                if next_link[link] == index:
+                    next_link[link] = next_link[index]
+                    break
+                link = next_link[link]
+        state["free_idx"] = index
+
+    get_entry()
+    state["used"] = True
+    packed = int.from_bytes(archive[:compressed_size] + b"\0" * 4, "little")
+
+    def field(position: int, width: int) -> int:
+        return (packed >> position) & ((1 << width) - 1)
+
+    bit_position = 17 * 8
+    source_bits = compressed_size * 8
+    result = bytearray()
+    last_code = field(bit_position, state["nbits"])
+    bit_position += state["nbits"]
+    result.append(last_code)
+    get_entry()
+    last_char = last_code
+
+    while len(result) < expanded_size and bit_position + state["nbits"] <= source_bits:
+        code = field(bit_position, state["nbits"])
+        bit_position += state["nbits"]
+        stack = []
+        if state["current"] == code:
+            stack.append(last_char)
+            walk_code = last_code
+        else:
+            walk_code = code
+        while walk_code >= min_entry:
+            stack.append(chars[walk_code])
+            walk_code = base[walk_code]
+        stack.append(walk_code)
+        last_char = walk_code
+
+        state["used"] = True
+        entry = state["current"]
+        base[entry] = last_code
+        chars[entry] = last_char
+        next_link[entry] = next_link[table_size + last_code]
+        next_link[table_size + last_code] = entry
+        get_entry()
+        result.extend(reversed(stack))
+        last_code = code
+
+    if len(result) < expanded_size:
+        raise ValueError(
+            f"TempleOS archive expanded to {len(result)} bytes, expected {expanded_size}"
+        )
+    return bytes(result[:expanded_size])
+
+
+def arc_compress(source: bytes) -> bytes:
+    """Port the TempleOS ArcCompress encoder for 7-bit and 8-bit source text."""
+    if not source:
+        raise ValueError("Cannot compress an empty TempleOS source file")
+    min_bits = 7 if all(byte < 0x80 for byte in source) else 8
+    min_entry = 1 << min_bits
+    bits_in_use = min_bits + 1
+    free_limit = 1 << bits_in_use
+    current_entry = min_entry
+    next_entry = min_entry + 1
+    free_index = min_entry + 2
+    current_bits = bits_in_use
+
+    pair_to_code: dict[tuple[int, int], int] = {}
+    code_to_pair: dict[int, tuple[int, int]] = {}
+    buckets: dict[int, list[int]] = {}
+    packed = bytearray()
+    bit_buffer = 0
+    bit_count = 0
+
+    def write_code(code: int, width: int):
+        nonlocal bit_buffer, bit_count
+        bit_buffer |= (code & ((1 << width) - 1)) << bit_count
+        bit_count += width
+        while bit_count >= 8:
+            packed.append(bit_buffer & 0xFF)
+            bit_buffer >>= 8
+            bit_count -= 8
+
+    def advance_entry():
+        nonlocal current_entry, next_entry, free_index
+        nonlocal bits_in_use, free_limit, current_bits
+        current_entry = next_entry
+        current_bits = bits_in_use
+        if bits_in_use < 12:
+            next_entry = free_index
+            free_index += 1
+            if free_index == free_limit:
+                bits_in_use += 1
+                free_limit = 1 << bits_in_use
+        else:
+            candidate = free_index
+            while True:
+                candidate += 1
+                if candidate == free_limit:
+                    candidate = min_entry
+                if not buckets.get(candidate):
+                    break
+            next_entry = candidate
+            free_index = candidate
+            old_pair = code_to_pair.pop(candidate, None)
+            if old_pair is not None:
+                pair_to_code.pop(old_pair, None)
+                old_base, _old_char = old_pair
+                chain = buckets.get(old_base, [])
+                if candidate in chain:
+                    chain.remove(candidate)
+                if not chain:
+                    buckets.pop(old_base, None)
+
+    base_code = source[0]
+    for char in source[1:]:
+        pair = (base_code, char)
+        known = pair_to_code.get(pair)
+        if known is not None:
+            base_code = known
+            continue
+        write_code(base_code, current_bits)
+        pair_to_code[pair] = current_entry
+        code_to_pair[current_entry] = pair
+        buckets.setdefault(base_code, []).append(current_entry)
+        advance_entry()
+        base_code = char
+
+    # ArcFinishCompression writes with next_bits_in_use, not current_bits_in_use.
+    write_code(base_code, bits_in_use)
+    if bit_count:
+        packed.append(bit_buffer & 0xFF)
+
+    compression_type = 2 if min_bits == 7 else 3
+    compressed_size = 17 + len(packed)
+    archive = struct.pack("<qqB", compressed_size, len(source), compression_type) + bytes(packed)
+
+    # Match TempleOS behavior: use a raw archive if LZW does not save space.
+    if len(archive) >= len(source) + 17:
+        archive = struct.pack("<qqB", len(source) + 17, len(source), 1) + source
+    return archive
+
+
+def theme_source(source: bytes) -> bytes:
+    text = source.decode("latin1")
+    rgb48 = []
+    for red, green, blue in DARK_RGB:
+        packed = ((red * 257) << 32) | ((green * 257) << 16) | (blue * 257)
+        rgb48.append(f"0x{packed:012X}")
+    rows = ",\n".join("  " + ", ".join(rgb48[i:i + 4]) for i in range(0, 16, 4))
+    replacement = (
+        "public CBGR48 gr_palette_std[COLORS_NUM]={\n"
+        "  // TempleOS Dark Edition: charcoal base with readable muted accents.\n"
+        f"{rows}\n"
+        "};"
+    )
+    pattern = re.compile(
+        r"public\s+CBGR48\s+gr_palette_std\s*\[\s*COLORS_NUM\s*\]\s*=\s*\{.*?\};",
+        re.DOTALL,
+    )
+    updated, count = pattern.subn(lambda _match: replacement, text)
+    if count != 1:
+        raise ValueError(f"Expected one gr_palette_std initializer, found {count}")
+    if updated == text:
+        raise ValueError("Palette source was not changed")
+    return updated.encode("latin1")
+
+
+def patch_usb_image(base_path: Path, output_path: Path) -> dict:
+    image = bytearray(base_path.read_bytes())
+    original_size = len(image)
+    outer_root = redsea_root(image)
+    outer_files = list(redsea_walk(image, outer_root))
+    wrapper_matches = [
+        entry for entry in outer_files
+        if "templeos.iso" in entry[0].casefold()
+    ]
+    if len(wrapper_matches) != 1:
+        raise ValueError(
+            "Could not identify the single embedded TempleOS ISO file in the USB image; "
+            f"matches={[(e[0], e[2]) for e in wrapper_matches]}"
+        )
+
+    wrapper_path, wrapper_cluster, wrapper_size, _wrapper_attr = wrapper_matches[0]
+    wrapper_offset = wrapper_cluster * BLOCK
+    if wrapper_size <= 0 or wrapper_offset + wrapper_size > len(image):
+        raise ValueError("Embedded TempleOS ISO file points outside the USB image")
+    wrapper_data = bytes(image[wrapper_offset:wrapper_offset + wrapper_size])
+    prefix_pos = wrapper_data.find(PREFIX)
+    if prefix_pos < 0:
+        raise ValueError("RAM-disk loader prefix marker was not found")
+    iso_start_in_wrapper = prefix_pos + len(PREFIX)
+    suffix_pos = wrapper_data.find(SUFFIX, iso_start_in_wrapper)
+    if suffix_pos < 0:
+        raise ValueError("RAM-disk loader suffix marker was not found")
+    embedded_size = suffix_pos - iso_start_in_wrapper
+    if embedded_size != EXPECTED_ISO_SIZE:
+        raise ValueError(
+            f"Embedded TempleOS ISO size is {embedded_size}, expected {EXPECTED_ISO_SIZE}"
+        )
+    inner_iso = bytearray(wrapper_data[iso_start_in_wrapper:suffix_pos])
+    if hashlib.md5(inner_iso).hexdigest() != EXPECTED_ISO_MD5:
+        raise ValueError("Embedded payload is not the expected vanilla TempleOS ISO")
+
+    palette_entry = None
+    inner_root = redsea_root(inner_iso)
+    for entry in redsea_walk(inner_iso, inner_root):
+        if entry[0].casefold() in {p.casefold() for p in PALETTE_PATHS}:
+            palette_entry = entry
+            break
+    if palette_entry is None:
+        raise ValueError("Adam/Gr/GrPalette.HC(.Z) was not found in the embedded ISO")
+
+    palette_path, palette_cluster, palette_size, _palette_attr = palette_entry
+    palette_offset = palette_cluster * BLOCK
+    if palette_size <= 0 or palette_offset + palette_size > len(inner_iso):
+        raise ValueError("Palette file points outside the embedded TempleOS ISO")
+    stored_archive = bytes(inner_iso[palette_offset:palette_offset + palette_size])
+    source = arc_expand(stored_archive) if palette_path.casefold().endswith(".z") else stored_archive
+    modified_source = theme_source(source)
+    if palette_path.casefold().endswith(".z"):
+        replacement_file = arc_compress(modified_source)
+        # Prove the host-side encoder and decoder agree before writing the image.
+        if arc_expand(replacement_file) != modified_source:
+            raise ValueError("TempleOS LZW round-trip verification failed")
+    else:
+        replacement_file = modified_source
+
+    if len(replacement_file) > palette_size:
+        raise ValueError(
+            f"Dark palette archive needs {len(replacement_file)} bytes but the allocated "
+            f"file extent is only {palette_size} bytes"
+        )
+    inner_iso[palette_offset:palette_offset + palette_size] = (
+        replacement_file + b"\0" * (palette_size - len(replacement_file))
+    )
+
+    # Verify the edited source can be found and expanded again from the patched ISO.
+    check_root = redsea_root(inner_iso)
+    check = [
+        entry for entry in redsea_walk(inner_iso, check_root)
+        if entry[0].casefold() == palette_path.casefold()
+    ]
+    if len(check) != 1:
+        raise ValueError("Patched palette file disappeared from the RedSea directory tree")
+    _path, check_cluster, check_size, _attr = check[0]
+    check_bytes = bytes(inner_iso[check_cluster * BLOCK:check_cluster * BLOCK + check_size])
+    check_source = arc_expand(check_bytes) if palette_path.casefold().endswith(".z") else check_bytes
+    if check_source != modified_source or b"TempleOS Dark Edition" not in check_source:
+        raise ValueError("Patched palette verification failed")
+
+    # Replace only the original ISO payload; loader markers and outer image stay intact.
+    absolute_iso_start = wrapper_offset + iso_start_in_wrapper
+    image[absolute_iso_start:absolute_iso_start + embedded_size] = inner_iso
+    if len(image) != original_size:
+        raise ValueError("USB image size changed unexpectedly")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(image)
+    return {
+        "output": str(output_path),
+        "image_bytes": len(image),
+        "image_sha256": sha256(image),
+        "wrapper_file": wrapper_path,
+        "embedded_iso_bytes": embedded_size,
+        "palette_file": palette_path,
+        "palette_old_bytes": palette_size,
+        "palette_new_bytes": len(replacement_file),
+        "palette_sha256": sha256(modified_source),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", type=Path, required=True, help="Vanilla TempleOS_USB.img")
+    parser.add_argument("--output", type=Path, required=True, help="Output raw .img path")
+    args = parser.parse_args()
+    if args.output.suffix.lower() != ".img":
+        parser.error("Output must have the .img extension")
+    report = patch_usb_image(args.base, args.output)
+    for key, value in report.items():
+        print(f"{key}: {value}")
+    print("BUILD_IMAGE_OK")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"BUILD_IMAGE_FAILED: {exc}", file=sys.stderr)
+        raise
