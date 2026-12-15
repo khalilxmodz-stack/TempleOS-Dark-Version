@@ -57,9 +57,14 @@ def redsea_root(data: bytes) -> int:
     """Find the RedSea boot block and return its root-directory cluster."""
     for offset in range(0, len(data) - BLOCK + 1, BLOCK):
         if data[offset + 3] == 0x88 and data[offset + 510:offset + 512] == b"\x55\xAA":
-            _drive_size, _sectors, root, _bitmap = struct.unpack_from("<qqqq", data, offset + 8)
-            if root > 0 and root * BLOCK < len(data):
-                return root
+            drive_offset, _sectors, root, _bitmap = struct.unpack_from("<qqqq", data, offset + 8)
+            # RedSea stores clusters relative to the start of its volume. The
+            # boot block itself lives drive_offset sectors into that volume
+            # (88 sectors for the standard TempleOS RedSea layout).
+            volume_start_sector = offset // BLOCK - drive_offset
+            absolute_root = volume_start_sector + root
+            if volume_start_sector >= 0 and root > 0 and absolute_root * BLOCK < len(data):
+                return absolute_root
     raise ValueError("No valid RedSea boot block found in the image")
 
 
