@@ -9,6 +9,9 @@ on:
       - "tests/**"
       - "sound/**"
       - "docs/**"
+      - ".gitmodules"
+      - "upstream/**"
+      - "source/**"
   workflow_dispatch:
 
 permissions:
