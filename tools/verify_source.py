@@ -57,9 +57,9 @@ def validate_source(source: Path) -> list[str]:
         raise RuntimeError("Upstream compiler/runtime constraint was not found in ReadMe.TXT")
 
     dvd_installer = (source / "Adam/Opt/Boot/BootDVDIns.HC").read_text(errors="replace")
-    if 'Cmp("/Compiler/Compiler","Compiler",,':')' not in dvd_installer:
+    if 'Cmp("/Compiler/Compiler","Compiler"' not in dvd_installer:
         raise RuntimeError("BootDVDIns does not contain the upstream Compiler build step")
-    if 'Cmp("/Kernel/Kernel","Kernel",,':')' not in dvd_installer:
+    if 'Cmp("/Kernel/Kernel","Kernel"' not in dvd_installer:
         raise RuntimeError("BootDVDIns does not contain the upstream Kernel build step")
 
     distro = (source / "Misc/DoDistro.HC").read_text(errors="replace")
