@@ -4,9 +4,9 @@ A dark-gray theme edition of TempleOS. The project keeps the original TempleOS b
 
 ## Theme
 
-The full 16-color palette is now inspired by Visual Studio Dark: charcoal editor surfaces, blue and cyan accents, teal, green, purple, warm orange strings, yellow highlights, readable soft-white text, and a muted gray. It remains dark gray rather than pure black.
+The 16-color palette is inspired by Visual Studio Dark. The original TempleOS `BLACK` background slot (index 0) is charcoal, while the `WHITE` foreground slot (index 15) is now near-white. Blue, cyan, teal, green, purple, orange, yellow, red, and muted-gray accents are tuned for legibility on the dark background. The test suite checks a minimum 4.5:1 contrast ratio for every foreground/syntax color against index 0.
 
-The palette is applied to the original `Adam/Gr/GrPalette.HC` source inside the embedded TempleOS image. It recolors existing TempleOS palette-based output and explicit DolDoc highlights; it does **not** add a parser-driven HolyC syntax highlighter to the plain-text editor.
+The palette is applied to the original `Adam/Gr/GrPalette.HC` source inside the embedded TempleOS image. Existing DolDoc/HolyC token colors inherit the revised palette. The low-level `EdLite` plain-text editor remains un-tokenized; this image-patching pipeline does not rebuild the editor or add a new lexer. Hard-coded RGB graphics and image assets that bypass the 16-color palette are not recolored by this change.
 
 ## Download the bootable USB image
 
@@ -17,7 +17,7 @@ The build produces **`TempleOS-Dark.img`**, a raw USB disk image. It does not pr
 3. Download the **TempleOS-Dark-Edition-IMG** artifact and extract `TempleOS-Dark.img`.
 4. Write the `.img` to a USB drive with balenaEtcher, Raspberry Pi Imager, or Rufus in DD mode. Writing the image erases the selected USB drive.
 
-The image is based on the vanilla TempleOS USB RAM-disk loader. The operating system runs from RAM; changes made during a live session are not automatically saved to the USB drive.
+The image is based on the vanilla TempleOS USB RAM-disk loader. The operating system runs from RAM; changes made during a live session are not automatically saved to the USB drive. The upstream kernel tree has ATA/ATAPI storage support but no USB host-controller or USB Mass-Storage driver, so booting from a USB stick does not make that stick writable from inside TempleOS. Persistent USB saving is **not implemented yet**; do not rely on files created in a live session surviving reboot.
 
 ## Upstream TempleOS source
 

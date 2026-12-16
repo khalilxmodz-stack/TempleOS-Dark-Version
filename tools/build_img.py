@@ -28,10 +28,11 @@ PALETTE_PATHS = (
 )
 
 # RGB values for TempleOS palette indices 0..15.
-# Index 0 is charcoal (not pure black); index 15 is soft white.
+# Preserve the original BLACK-background / WHITE-foreground roles:
+# index 0 stays charcoal, while index 15 must remain a bright text color.
 DARK_PALETTE_OVERRIDES = {
     # Visual Studio Dark-inspired accents, preserving TempleOS's 16-color indices.
-    0: "0x1E1E1E1E1E1E",  # editor/desktop background
+    0: "0x1E1E1E1E1E1E",  # BLACK slot: dark desktop/terminal background
     1: "0x56569C9CD6D6",  # blue
     2: "0x6A6A99995555",  # green
     3: "0x4E4EC9C9B0B0",  # teal
@@ -39,14 +40,14 @@ DARK_PALETTE_OVERRIDES = {
     5: "0xC5C58686C0C0",  # purple
     6: "0xDCDCDCDCAAAA",  # yellow
     7: "0xD4D4D4D4D4D4",  # primary foreground
-    8: "0x808080808080",  # muted gray
+    8: "0xA0A0A0A0A0A0",  # muted foreground; retains readable contrast
     9: "0x9C9CDCDCFEFE",  # light blue
     10: "0xB5B5CECEA8A8", # pale green
     11: "0x4F4FC1C1FFFF", # bright cyan
     12: "0xF4F447474747", # error red
     13: "0xD7D7BABA7D7D", # warm yellow
     14: "0xB2B26767E6E6", # accent purple
-    15: "0x252525252525", # panel/window background
+    15: "0xE8E8E8E8E8E8", # WHITE slot: readable default text foreground
 }
 
 

@@ -1,22 +1,33 @@
 # Implementation status
 
-The current repository is a boot-image customization pipeline, not a complete TempleOS source tree. `tools/build_img.py` downloads a prebuilt TempleOS USB image, locates the embedded RedSea image, and patches the existing standard palette source in-place. The QEMU job validates that image.
+The current repository is a boot-image customization pipeline, not a complete TempleOS source build. `tools/build_img.py` downloads a prebuilt TempleOS USB image, locates the embedded RedSea image, and patches the standard palette source in-place. The QEMU job validates that image.
 
 ## Completed in this revision
 
-- Replaced the five-color gray/blue override with a complete 16-entry Visual Studio Dark-inspired palette.
-- Added unit tests for all 16 palette entries and for preserving the existing source layout.
-- Added `sound/` as the intended repository location for future WAV assets.
+- Corrected the dark palette's foreground/background endpoints: index 0 remains charcoal and index 15 is near-white, preserving TempleOS's normal black-background/white-foreground convention.
+- Raised the muted-gray color to meet readable contrast on the charcoal background.
+- Added automated contrast tests for all 15 foreground/syntax palette entries, requiring at least 4.5:1 against the dark background.
+- Documented which parts of the interface are palette-driven and which are not.
 
 ## Still requires OS/runtime work
 
-### HolyC syntax coloring
+### Persistent USB files — not implemented
 
-A palette can recolor existing palette-based text and explicit DolDoc highlight regions, but it does not tokenize HolyC source. The current image pipeline does not rebuild or replace the editor/lexer. True Visual Studio-like syntax coloring needs a HolyC lexer/colorizer integrated with the document editor and included in the boot image.
+The boot image loads TempleOS into a RAM disk. A successful `FileWrite` therefore updates the live RAM-backed filesystem, not the USB stick. The pinned upstream source tree contains ATA/ATAPI block-device drivers and RedSea/FAT32 filesystems, but no USB host-controller or USB Mass-Storage implementation. The USB stick is used by the firmware/boot loader to start the system; that is not runtime USB disk access.
 
-### Persistent USB files
+A real persistent USB implementation needs, at minimum:
 
-The USB image's boot path loads TempleOS as a RAM disk. `FileWrite` therefore writes into the live RAM-backed filesystem during that session. Keeping changes after reboot requires a writable storage device exposed to TempleOS at runtime, a USB mass-storage/block-device driver, filesystem mounting, and explicit save/copy behavior. The bootable image alone is not a persistent file store.
+1. A host-controller driver for the target hardware (for example UHCI/OHCI/EHCI, and preferably xHCI for modern machines).
+2. USB device enumeration and Mass Storage Class Bulk-Only Transport.
+3. SCSI capacity/read/write commands connected to TempleOS's `CBlkDev` block-device interface.
+4. Safe device removal, cache flush/synchronization, and filesystem mount integration.
+5. Tests against a writable USB disk in QEMU plus real hardware compatibility checks.
+
+The existing image patcher only replaces a palette source file in a prebuilt image. It does not compile the TempleOS kernel, so inserting uncompiled HolyC driver source into the image would not provide working USB storage. The build must first gain a self-hosted in-TempleOS kernel build stage. Until then, persistent USB saving must be treated as unavailable; do not claim that a live session has been saved.
+
+### Full dark-mode coverage
+
+The 16-color palette now has a readable dark background and foreground and consistent accent colors. This affects palette-indexed graphics, text, and DolDoc/HolyC token colors. It cannot change hard-coded RGB drawing, external bitmaps, or the un-tokenized `EdLite` path. Truly universal dark mode requires auditing those runtime paths and rebuilding the kernel/system from patched HolyC source.
 
 ### Smooth mouse movement
 
@@ -28,4 +39,4 @@ The stock sound code provides note/music playback and sound-file generation, but
 
 ## Validation
 
-CI runs the palette unit tests, rebuilds the raw `.img`, and boots it under QEMU for the existing smoke test. A successful image build validates the theme patch and boot path only; it does not imply that the runtime features above are implemented.
+CI runs the palette unit tests, rebuilds the raw `.img`, and boots it under QEMU for the existing smoke test. A successful image build validates the palette patch and boot path only; it does not imply that persistent USB storage or a full source rebuild is implemented.
