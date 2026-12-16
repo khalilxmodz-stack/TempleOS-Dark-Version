@@ -12,19 +12,19 @@
 #define UHCI_FRNUM                     0x06
 #define UHCI_FLBASE                    0x08
 #define UHCI_PORT1                     0x10
-#define UHCI_CONFIG                    0x40
 
 #define UHCI_CMD_RUN                   0x0001
 #define UHCI_CMD_RESET                 0x0002
 #define UHCI_CMD_MAX_PACKET            0x0080
-#define UHCI_STS_HALTED                0x0001
+#define UHCI_CMD_CONFIGURE             0x0040
+#define UHCI_STS_HALTED                0x0020
 #define UHCI_STS_W1C                   0x003F
 
 #define UHCI_PORT_CONNECT              0x0001
 #define UHCI_PORT_ENABLE               0x0004
 #define UHCI_PORT_RESET                0x0200
 #define UHCI_PORT_LOW_SPEED            0x0100
-#define UHCI_PORT_CHANGE_BITS          0x002A
+#define UHCI_PORT_CHANGE_BITS          0x000A
 
 #define UHCI_LINK_TERM                 0x00000001
 #define UHCI_LINK_QH                   0x00000002
@@ -70,7 +70,7 @@ class CUHCIQH
 class CUSBHC
 {
   Bool used,port_seen[2];
-  U8 *dma;
+  U8 *dma_mem,*dma;
   U32 *frame_list;
   CUHCIQH *qh;
   CUHCITD *td;
@@ -179,8 +179,7 @@ Bool USBHCQueue(CUSBHC *hc)
   OutU16(hc->io+UHCI_STS,UHCI_STS_W1C);
   OutU16(hc->io+UHCI_FRNUM,0);
   OutU32(hc->io+UHCI_FLBASE,(U32)hc->frame_list);
-  OutU8(hc->io+UHCI_CONFIG,1);
-  OutU16(hc->io+UHCI_CMD,UHCI_CMD_RUN|UHCI_CMD_MAX_PACKET);
+  OutU16(hc->io+UHCI_CMD,UHCI_CMD_RUN|UHCI_CMD_MAX_PACKET|UHCI_CMD_CONFIGURE);
 
   timeout=tS+5.0;
   while (!(0<timeout<tS)) {
@@ -483,6 +482,9 @@ Bool USBHCPortReset(CUSBHC *hc,I64 port_num)
   OutU16(port,(status&~UHCI_PORT_RESET)|UHCI_PORT_CHANGE_BITS);
   Sleep(10);
   status=InU16(port);
+  OutU16(port,(status|UHCI_PORT_ENABLE)|UHCI_PORT_CHANGE_BITS);
+  Sleep(10);
+  status=InU16(port);
   return status&UHCI_PORT_CONNECT && status&UHCI_PORT_ENABLE &&
         !(status&UHCI_PORT_LOW_SPEED);
 }
@@ -504,23 +506,28 @@ Bool USBHCInit(CUSBHC *hc,I64 location)
   command=PCIReadU16(hc->bus,hc->dev,hc->fun,0x04);
   PCIWriteU16(hc->bus,hc->dev,hc->fun,0x04,command|5);
 
-  hc->dma=MemPagAlloc(4);
-  if (!hc->dma)
+  // TempleOS memory pages are 512 bytes. Allocate enough pages for a
+  // page-aligned 4 KiB frame list plus queue/TD storage and a 4 KiB data buffer.
+  hc->dma_mem=MemPagAlloc(40);
+  if (!hc->dma_mem)
     return FALSE;
-  if ((U64)hc->dma>=0x100000000) {
-    MemPagFree(hc->dma(CMemBlk *));
-    hc->dma=NULL;
+  if ((U64)hc->dma_mem>=0x100000000) {
+    MemPagFree(hc->dma_mem(CMemBlk *));
+    hc->dma_mem=NULL;
     return FALSE;
   }
 
-  // MemPagAlloc stores its allocation header in page zero. Leave it intact.
-  hc->frame_list=hc->dma+0x1000;
-  hc->qh=hc->dma+0x2000;
-  hc->td=hc->dma+0x2010;
-  hc->buffer=hc->dma+0x3000;
-  if ((U32)hc->frame_list&0xFFF || (U32)hc->qh&0xF ||
-        (U32)hc->td&0xF) {
-    MemPagFree(hc->dma(CMemBlk *));
+  // Keep the MemPagAlloc CMemBlk header intact and align the DMA region to 4 KiB.
+  hc->dma=(hc->dma_mem+sizeof(CMemBlk)+0xFFF)&~0xFFF;
+  hc->frame_list=hc->dma;
+  hc->qh=hc->dma+0x1000;
+  hc->td=hc->dma+0x1010;
+  hc->buffer=hc->dma+0x2000;
+  if ((U32)hc->dma&0xFFF || ((U32)hc->frame_list&0xFFF) ||
+        ((U32)hc->qh&0xF) || ((U32)hc->td&0xF) ||
+        (U32)(hc->buffer+USB_MSD_MAX_XFER)>(U32)(hc->dma_mem+40*512)) {
+    MemPagFree(hc->dma_mem(CMemBlk *));
+    hc->dma_mem=NULL;
     hc->dma=NULL;
     return FALSE;
   }
@@ -530,7 +537,6 @@ Bool USBHCInit(CUSBHC *hc,I64 location)
   OutU16(hc->io+UHCI_CMD,0);
   OutU16(hc->io+UHCI_INTR,0);
   OutU16(hc->io+UHCI_STS,UHCI_STS_W1C);
-  OutU8(hc->io+UHCI_CONFIG,1);
   hc->next_addr=1;
   hc->used=TRUE;
   return TRUE;

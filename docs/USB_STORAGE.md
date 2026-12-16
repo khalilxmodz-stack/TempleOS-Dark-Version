@@ -9,7 +9,7 @@ The repository now carries a source-level UHCI 1.1 + USB Mass-Storage Class Bulk
 ## Implemented in the source patch
 
 - PCI class scan for UHCI controllers (0x0C0300) and two root ports per controller.
-- DMA frame list, queue head, transfer descriptors, and control/bulk transfers.
+- DMA frame list aligned to 4 KiB, queue head, transfer descriptors, and control/bulk transfers. The DMA allocator reserves 40 TempleOS pages (512 bytes each) while retaining the CMemBlk allocation header.
 - USB device/configuration descriptor enumeration and endpoint selection.
 - MSC SCSI-transparent interface with Bulk-Only Transport CBW/CSW validation.
 - SCSI INQUIRY, READ CAPACITY(10), READ(10), WRITE(10), and SYNCHRONIZE CACHE(10).
