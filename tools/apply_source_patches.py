@@ -23,13 +23,14 @@ def write_source(path: Path, content: str) -> None:
 def replace_once(path: Path, old: str, new: str) -> None:
     content = read_source(path)
     count = content.count(old)
+    new_count = content.count(new)
+    if new_count == 1:
+        return
     if count == 1:
         write_source(path, content.replace(old, new, 1))
-    elif count == 0 and content.count(new) == 1:
-        return
     else:
         raise RuntimeError(
-            f"{path}: patch anchor mismatch (old={count}, new={content.count(new)})"
+            f"{path}: patch anchor mismatch (old={count}, new={new_count})"
         )
 
 
