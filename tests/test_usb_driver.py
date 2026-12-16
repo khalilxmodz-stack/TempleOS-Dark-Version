@@ -79,6 +79,7 @@ class USBSourcePatchTests(unittest.TestCase):
             self.assertIn("USBMSDWrite", second["Kernel/BlkDev/DskBlk.HC"])
             self.assertIn("USBMassStorageInit", second["Kernel/BlkDev/DskAddDev.HC"])
             self.assertTrue((root / "Kernel/BlkDev/USBMassStorage.HC").is_file())
+            self.assertIn("BlkDevAdd(bd,I64_MIN,FALSE,FALSE)", driver_source)
 
 
 if __name__ == "__main__":

@@ -648,7 +648,7 @@ Bool USBMSDEnumerate(CUSBHC *hc,I64 port_num)
       bd->max_blk=d->max_lba;
       bd->blk_size=USB_MSD_SECTOR_SIZE;
       d->bd=bd;
-      if (BlkDevAdd(bd,I64_MIN,FALSE,TRUE)) {
+      if (BlkDevAdd(bd,I64_MIN,FALSE,FALSE)) {
         "%c: USB mass-storage device mounted (%d sectors).\n",
               i,d->max_lba+1;
         return TRUE;
