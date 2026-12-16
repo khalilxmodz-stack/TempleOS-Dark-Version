@@ -20,7 +20,16 @@ The repository now carries a source-level UHCI 1.1 + USB Mass-Storage Class Bulk
 
 This first driver is intentionally narrow: UHCI 1.1 controllers; direct-attached full-speed USB MSC devices using Bulk-Only Transport and SCSI transparent commands; 512-byte logical sectors, READ CAPACITY(10), and MBR partition tables; transfers up to 4 KiB per SCSI command, including eight-byte full-speed bulk max-packet devices.
 
-It does not support OHCI, EHCI, xHCI-only controllers, USB hubs, USB Attached SCSI (UAS), GPT, 4Kn-only media, or safe removal while mounted. High-speed-only USB ports will not be detected by this UHCI path. Use a single-partition MBR USB stick formatted with FAT32 or RedSea, and do not unplug it while mounted.
+It does not support OHCI, EHCI, xHCI-only controllers, USB hubs, USB Attached SCSI (UAS), GPT, 4Kn-only media, or safe removal while mounted. High-speed-only USB ports will not be detected by this UHCI path. Use a single-partition MBR USB stick formatted with FAT32 or RedSea. Devices with unsupported partitions may be ignored, and do not unplug the stick while mounted.
+
+## Use after the patched kernel is built
+
+At boot, TempleOS scans UHCI root ports and attempts to mount supported USB disks. To rescan after plugging a device into an unused port, run:
+
+    USBScan;
+    DrvRep;
+
+Use the drive letter shown by `DrvRep` with normal file operations. For example, after replacing `D:` with the mounted USB drive letter, `FileWrite("D:/USBTEST.TXT",buffer,size);` writes through TempleOS's existing filesystem layer. Do not remove the device while it is mounted. This rescan path is not a substitute for safe hot-removal support.
 
 ## Apply and verify the source patch
 
