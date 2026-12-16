@@ -41,6 +41,8 @@ class USBSourcePatchTests(unittest.TestCase):
         self.assertIn("hc->buffer=hc->dma+0x4000", source)
         self.assertIn("(hc->dma_mem+sizeof(CMemBlk)+0xFFF)&~0xFFF", source)
         self.assertNotIn("UHCI_CONFIG", source)
+        self.assertIn("OutU16(port,UHCI_PORT_RESET|UHCI_PORT_CHANGE_BITS)", source)
+        self.assertIn("public U0 USBScan()", source)
 
     def test_patcher_is_idempotent_and_wires_block_io(self):
         with tempfile.TemporaryDirectory() as tmp:

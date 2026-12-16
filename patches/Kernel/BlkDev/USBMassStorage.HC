@@ -476,13 +476,12 @@ Bool USBHCPortReset(CUSBHC *hc,I64 port_num)
   U16 status=InU16(port);
   if (!(status&UHCI_PORT_CONNECT))
     return FALSE;
-  OutU16(port,(status|UHCI_PORT_RESET)|UHCI_PORT_CHANGE_BITS);
+  // Write only writable port controls and W1C change bits; reserved readback bits must stay zero.
+  OutU16(port,UHCI_PORT_RESET|UHCI_PORT_CHANGE_BITS);
   Sleep(50);
-  status=InU16(port);
-  OutU16(port,(status&~UHCI_PORT_RESET)|UHCI_PORT_CHANGE_BITS);
+  OutU16(port,UHCI_PORT_CHANGE_BITS);
   Sleep(10);
-  status=InU16(port);
-  OutU16(port,(status|UHCI_PORT_ENABLE)|UHCI_PORT_CHANGE_BITS);
+  OutU16(port,UHCI_PORT_ENABLE|UHCI_PORT_CHANGE_BITS);
   Sleep(10);
   status=InU16(port);
   return status&UHCI_PORT_CONNECT && status&UHCI_PORT_ENABLE &&
@@ -688,4 +687,9 @@ U0 USBMassStorageInit()
   }
   if (devices)
     "%d USB mass-storage device(s) detected.\n",devices;
+}
+
+public U0 USBScan()
+{//Run after attaching a supported USB flash drive to an unused UHCI root port.
+  USBMassStorageInit;
 }
