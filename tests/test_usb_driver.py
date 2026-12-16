@@ -36,6 +36,7 @@ class USBSourcePatchTests(unittest.TestCase):
         source = DRIVER.read_text()
         self.assertIn("#define UHCI_CMD_CONFIGURE             0x0040", source)
         self.assertIn("#define UHCI_STS_HALTED                0x0020", source)
+        self.assertIn("#define UHCI_STS_W1C                   0x001F", source)
         self.assertIn("#define UHCI_PORT_CHANGE_BITS          0x000A", source)
         self.assertIn("MemPagAlloc(64)", source)
         self.assertIn("#define USB_MSD_MAX_TD                 520", source)

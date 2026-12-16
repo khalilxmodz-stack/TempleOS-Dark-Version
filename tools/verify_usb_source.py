@@ -50,6 +50,7 @@ def verify(source: Path) -> None:
     for marker in (
         "#define UHCI_CMD_CONFIGURE             0x0040",
         "#define UHCI_STS_HALTED                0x0020",
+        "#define UHCI_STS_W1C                   0x001F",
         "#define UHCI_PORT_CHANGE_BITS          0x000A",
         "(hc->dma_mem+sizeof(CMemBlk)+0xFFF)&~0xFFF",
     ):

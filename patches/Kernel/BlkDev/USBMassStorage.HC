@@ -18,7 +18,7 @@
 #define UHCI_CMD_MAX_PACKET            0x0080
 #define UHCI_CMD_CONFIGURE             0x0040
 #define UHCI_STS_HALTED                0x0020
-#define UHCI_STS_W1C                   0x003F
+#define UHCI_STS_W1C                   0x001F
 
 #define UHCI_PORT_CONNECT              0x0001
 #define UHCI_PORT_ENABLE               0x0004
