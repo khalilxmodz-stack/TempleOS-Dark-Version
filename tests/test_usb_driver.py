@@ -46,6 +46,11 @@ class USBSourcePatchTests(unittest.TestCase):
         self.assertIn("public U0 USBScan()", source)
         self.assertIn("USB_SCSI_REQUEST_SENSE", source)
         self.assertIn("if (scsi_status!=1)", source)
+        persistence = (ROOT / "patches/USBStorageTest.HC").read_text()
+        self.assertIn("USBStorageWriteTest", persistence)
+        self.assertIn("USBStorageVerifyTest", persistence)
+        self.assertIn("FileWrite", persistence)
+        self.assertIn("FileRead", persistence)
 
     def test_patcher_is_idempotent_and_wires_block_io(self):
         with tempfile.TemporaryDirectory() as tmp:

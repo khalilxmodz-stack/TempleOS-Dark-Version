@@ -31,6 +31,19 @@ At boot, TempleOS scans UHCI root ports and attempts to mount supported USB disk
 
 Use the drive letter shown by `DrvRep` with normal file operations. For example, after replacing `D:` with the mounted USB drive letter, `FileWrite("D:/USBTEST.TXT",buffer,size);` writes through TempleOS's existing filesystem layer. Do not remove the device while it is mounted. This rescan path is not a substitute for safe hot-removal support.
 
+## File-level persistence check
+
+The source package includes `patches/USBStorageTest.HC`. After the patched kernel is compiled and the USB disk has been mounted, load that file in TempleOS and run the write/read check with the drive letter reported by `DrvRep`:
+
+    #include "USBStorageTest.HC";
+    USBStorageWriteTest('D');
+
+Then reboot TempleOS, make sure the same USB drive is mounted again, and run:
+
+    USBStorageVerifyTest('D');
+
+Replace `D` with the actual drive letter. The second command verifies the file contents from the newly booted session. This test is not run by current CI because the downloadable image still uses the upstream prebuilt kernel.
+
 ## Apply and verify the source patch
 
     python3 tools/apply_source_patches.py --source upstream/TempleOS
