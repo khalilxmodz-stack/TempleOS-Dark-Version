@@ -7,13 +7,22 @@ from pathlib import Path
 
 NL = chr(10)
 TAB = chr(9)
+SOURCE_ENCODING = "latin1"
+
+
+def read_source(path: Path) -> str:
+    return path.read_text(encoding=SOURCE_ENCODING)
+
+
+def write_source(path: Path, content: str) -> None:
+    path.write_text(content, encoding=SOURCE_ENCODING, newline="")
 
 
 def replace_once(path: Path, old: str, new: str) -> None:
-    content = path.read_text()
+    content = read_source(path)
     count = content.count(old)
     if count == 1:
-        path.write_text(content.replace(old, new, 1))
+        write_source(path, content.replace(old, new, 1))
     elif count == 0 and content.count(new) == 1:
         return
     else:
@@ -107,42 +116,48 @@ def apply_source_patches(source: Path, driver: str) -> None:
     )
     replace_once(
         source / "Kernel/BlkDev/DskAddDev.HC",
-        TAB*2 + "ATAReadBlks(bd,&mbr,0,1);",
-        TAB*2 + "if (bd->flags & BDF_USB_MSC) {" + NL
-        + TAB*3 + "if (!USBMSDRead(bd,&mbr,0,1)) throw('BlkDev');" + NL
-        + TAB*2 + "} else ATAReadBlks(bd,&mbr,0,1);",
+        TAB + "  ATAReadBlks(bd,&mbr,0,1);",
+        TAB + "  if (bd->flags & BDF_USB_MSC) {" + NL
+        + TAB*2 + "    if (!USBMSDRead(bd,&mbr,0,1)) throw('BlkDev');" + NL
+        + TAB + "  } else ATAReadBlks(bd,&mbr,0,1);",
     )
     replace_once(
         source / "Kernel/BlkDev/DskAddDev.HC",
-        TAB*2 + "ATAReadBlks(bd,&mbr,offset,1);",
-        TAB*2 + "if (bd->flags & BDF_USB_MSC) {" + NL
-        + TAB*3 + "if (!USBMSDRead(bd,&mbr,offset,1)) throw('BlkDev');" + NL
-        + TAB*2 + "} else ATAReadBlks(bd,&mbr,offset,1);",
+        TAB + "  ATAReadBlks(bd,&mbr,offset,1);",
+        TAB + "  if (bd->flags & BDF_USB_MSC) {" + NL
+        + TAB*2 + "    if (!USBMSDRead(bd,&mbr,offset,1)) throw('BlkDev');" + NL
+        + TAB + "  } else ATAReadBlks(bd,&mbr,offset,1);",
     )
     replace_once(
         source / "Kernel/BlkDev/DskAddDev.HC",
-        TAB*3 + "ATAReadBlks(bd,&br,dv->drv_offset,1);",
-        TAB*3 + "if (bd->flags & BDF_USB_MSC) {" + NL
-        + TAB*4 + "if (!USBMSDRead(bd,&br,dv->drv_offset,1)) throw('BlkDev');" + NL
-        + TAB*3 + "} else ATAReadBlks(bd,&br,dv->drv_offset,1);",
+        TAB*2 + "  ATAReadBlks(bd,&br,dv->drv_offset,1);",
+        TAB*2 + "  if (bd->flags & BDF_USB_MSC) {" + NL
+        + TAB*3 + "    if (!USBMSDRead(bd,&br,dv->drv_offset,1)) throw('BlkDev');" + NL
+        + TAB*2 + "  } else ATAReadBlks(bd,&br,dv->drv_offset,1);",
     )
 
-    # Run USB enumeration after the configured IDE devices have been mounted.
     old = (
         '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,OFF);}");' + NL
         + "    StreamDoc(kernel_cfg->add_dev);" + NL
         + '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,ON);}");' + NL
         + "  };" + NL + "}"
     )
-    new = old[:-1] + "  USBMassStorageInit;" + NL + "}"
+    new = (
+        '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,OFF);}");' + NL
+        + "    StreamDoc(kernel_cfg->add_dev);" + NL
+        + '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,ON);}");' + NL
+        + "  };" + NL
+        + "  USBMassStorageInit;" + NL
+        + "}"
+    )
     replace_once(source / "Kernel/BlkDev/DskAddDev.HC", old, new)
 
     driver_path = source / "Kernel/BlkDev/USBMassStorage.HC"
     driver_path.parent.mkdir(parents=True, exist_ok=True)
-    if driver_path.exists() and driver_path.read_text() != driver:
+    if driver_path.exists() and read_source(driver_path) != driver:
         raise RuntimeError(f"{driver_path}: existing file differs from local driver")
     if not driver_path.exists():
-        driver_path.write_text(driver)
+        write_source(driver_path, driver)
 
 
 def main() -> int:
@@ -150,7 +165,7 @@ def main() -> int:
     parser.add_argument("--source", type=Path, default=Path("upstream/TempleOS"))
     parser.add_argument("--driver", type=Path, default=Path("patches/Kernel/BlkDev/USBMassStorage.HC"))
     args = parser.parse_args()
-    apply_source_patches(args.source, args.driver.read_text())
+    apply_source_patches(args.source, args.driver.read_text(encoding="ascii"))
     print("USB_MASS_STORAGE_SOURCE_PATCH_OK")
     return 0
 

@@ -53,9 +53,9 @@ class USBSourcePatchTests(unittest.TestCase):
             write(root / "Kernel/BlkDev/DskAddDev.HC",
                   "    case BDT_ATA:" + NL + "    case BDT_ATAPI:" + NL
                   + "      for (i=0;i<BLKDEVS_NUM;i++) {" + NL
-                  + TAB*2 + "ATAReadBlks(bd,&mbr,0,1);" + NL
-                  + TAB*2 + "ATAReadBlks(bd,&mbr,offset,1);" + NL
-                  + TAB*3 + "ATAReadBlks(bd,&br,dv->drv_offset,1);" + NL
+                  + TAB + "  ATAReadBlks(bd,&mbr,0,1);" + NL
+                  + TAB + "  ATAReadBlks(bd,&mbr,offset,1);" + NL
+                  + TAB*2 + "  ATAReadBlks(bd,&br,dv->drv_offset,1);" + NL
                   + '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,OFF);}");' + NL
                   + "    StreamDoc(kernel_cfg->add_dev);" + NL
                   + '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,ON);}");' + NL
