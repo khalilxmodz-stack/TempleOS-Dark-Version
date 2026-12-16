@@ -7,6 +7,8 @@ from pathlib import Path
 
 NL = chr(10)
 TAB = chr(9)
+INDENT = TAB + "  "
+INNER = TAB + "    "
 SOURCE_ENCODING = "latin1"
 
 
@@ -82,30 +84,37 @@ def apply_source_patches(source: Path, driver: str) -> None:
         + "  USBMSDDetach(bd);" + NL
         + "  DrvBlkDevDel(bd);",
     )
-    replace_once(
-        source / "Kernel/BlkDev/DskBlk.HC",
+
+    read_old = (
         TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
-        + TAB*2 + "res=ATARBlks(dv,buf,blk,cnt);" + NL
-        + TAB*2 + "break;",
-        TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
-        + TAB*2 + "if (bd->flags & BDF_USB_MSC)" + NL
-        + TAB*3 + "res=USBMSDRead(bd,buf,blk,cnt);" + NL
-        + TAB*2 + "else" + NL
-        + TAB*3 + "res=ATARBlks(dv,buf,blk,cnt);" + NL
-        + TAB*2 + "break;",
+        + INDENT + "res=ATARBlks(dv,buf,blk,cnt);" + NL
+        + INDENT + "break;"
     )
-    replace_once(
-        source / "Kernel/BlkDev/DskBlk.HC",
+    read_new = (
         TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
-        + TAB*2 + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
-        + TAB*2 + "break;",
-        TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
-        + TAB*2 + "if (bd->flags & BDF_USB_MSC)" + NL
-        + TAB*3 + "res=USBMSDWrite(bd,buf,blk,cnt);" + NL
-        + TAB*2 + "else" + NL
-        + TAB*3 + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
-        + TAB*2 + "break;",
+        + INDENT + "if (bd->flags & BDF_USB_MSC)" + NL
+        + INNER + "res=USBMSDRead(bd,buf,blk,cnt);" + NL
+        + INDENT + "else" + NL
+        + INNER + "res=ATARBlks(dv,buf,blk,cnt);" + NL
+        + INDENT + "break;"
     )
+    replace_once(source / "Kernel/BlkDev/DskBlk.HC",read_old,read_new)
+
+    write_old = (
+        TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
+        + INDENT + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
+        + INDENT + "break;"
+    )
+    write_new = (
+        TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
+        + INDENT + "if (bd->flags & BDF_USB_MSC)" + NL
+        + INNER + "res=USBMSDWrite(bd,buf,blk,cnt);" + NL
+        + INDENT + "else" + NL
+        + INNER + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
+        + INDENT + "break;"
+    )
+    replace_once(source / "Kernel/BlkDev/DskBlk.HC",write_old,write_new)
+
     replace_once(
         source / "Kernel/BlkDev/DskAddDev.HC",
         "    case BDT_ATA:" + NL + "    case BDT_ATAPI:" + NL
@@ -150,7 +159,7 @@ def apply_source_patches(source: Path, driver: str) -> None:
         + "  USBMassStorageInit;" + NL
         + "}"
     )
-    replace_once(source / "Kernel/BlkDev/DskAddDev.HC", old, new)
+    replace_once(source / "Kernel/BlkDev/DskAddDev.HC",old,new)
 
     driver_path = source / "Kernel/BlkDev/USBMassStorage.HC"
     driver_path.parent.mkdir(parents=True, exist_ok=True)

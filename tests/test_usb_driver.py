@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = ROOT / "patches/Kernel/BlkDev/USBMassStorage.HC"
 NL = chr(10)
 TAB = chr(9)
+INDENT = TAB + "  "
+INNER = TAB + "    "
 
 
 def write(path: Path, content: str) -> None:
@@ -43,13 +45,17 @@ class USBSourcePatchTests(unittest.TestCase):
                   + TAB + "res=ATAInit(bd);" + NL + TAB + "break;" + NL
                   + "U0 BlkDevDel(CBlkDev *bd)" + NL + "{//Delete BlkDev" + NL
                   + "  DrvBlkDevDel(bd);" + NL + "}" + NL)
-            read_case = (TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
-                         + TAB*2 + "res=ATARBlks(dv,buf,blk,cnt);" + NL
-                         + TAB*2 + "break;" + NL)
-            write_case = (TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
-                          + TAB*2 + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
-                          + TAB*2 + "break;" + NL)
-            write(root / "Kernel/BlkDev/DskBlk.HC", read_case + write_case)
+            read_case = (
+                TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
+                + INDENT + "res=ATARBlks(dv,buf,blk,cnt);" + NL
+                + INDENT + "break;"
+            )
+            write_case = (
+                TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
+                + INDENT + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
+                + INDENT + "break;"
+            )
+            write(root / "Kernel/BlkDev/DskBlk.HC", read_case + NL + write_case)
             write(root / "Kernel/BlkDev/DskAddDev.HC",
                   "    case BDT_ATA:" + NL + "    case BDT_ATAPI:" + NL
                   + "      for (i=0;i<BLKDEVS_NUM;i++) {" + NL
