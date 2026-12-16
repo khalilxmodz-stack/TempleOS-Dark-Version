@@ -8,6 +8,8 @@ from tools.apply_source_patches import apply_source_patches
 
 ROOT = Path(__file__).resolve().parents[1]
 DRIVER = ROOT / "patches/Kernel/BlkDev/USBMassStorage.HC"
+NL = chr(10)
+TAB = chr(9)
 
 
 def write(path: Path, content: str) -> None:
@@ -31,30 +33,33 @@ class USBSourcePatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write(root / "Kernel/KernelA.HH",
-                  "#define BDF_EXT_SIZE\\t\\t0x100\\n"
-                  "#define BDf_EXT_SIZE\\t\\t8\\n")
+                  "#define BDF_EXT_SIZE" + TAB*2 + "0x100" + NL
+                  + "#define BDf_EXT_SIZE" + TAB*2 + "8" + NL)
             write(root / "Kernel/BlkDev/MakeBlkDev.HC",
-                  '#include "DskATAId"\\n#include "DskBlkDev"\\n')
+                  '#include "DskATAId"' + NL + '#include "DskBlkDev"' + NL)
             write(root / "Kernel/BlkDev/DskBlkDev.HC",
-                  "      case BDT_ATA:\\n\\tbd->max_reads=128;\\n"
-                  "\\tbd->max_writes=1;\\n\\tres=ATAInit(bd);\\n\\tbreak;\\n"
-                  "U0 BlkDevDel(CBlkDev *bd)\\n{//Delete BlkDev\\n"
-                  "  DrvBlkDevDel(bd);\\n}\\n")
-            read_case = ("\\tcase BDT_ATA:\\n\\tcase BDT_ATAPI:\\n"
-                         "\\t  res=ATARBlks(dv,buf,blk,cnt);\\n\\t  break;\\n")
-            write_case = ("\\tcase BDT_ATA:\\n\\tcase BDT_ATAPI:\\n"
-                          "\\t  res=ATAWBlks(dv,buf,blk,cnt);\\n\\t  break;\\n")
+                  "      case BDT_ATA:" + NL + TAB + "bd->max_reads=128;" + NL
+                  + TAB + "bd->max_writes=1;" + NL
+                  + TAB + "res=ATAInit(bd);" + NL + TAB + "break;" + NL
+                  + "U0 BlkDevDel(CBlkDev *bd)" + NL + "{//Delete BlkDev" + NL
+                  + "  DrvBlkDevDel(bd);" + NL + "}" + NL)
+            read_case = (TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
+                         + TAB*2 + "res=ATARBlks(dv,buf,blk,cnt);" + NL
+                         + TAB*2 + "break;" + NL)
+            write_case = (TAB + "case BDT_ATA:" + NL + TAB + "case BDT_ATAPI:" + NL
+                          + TAB*2 + "res=ATAWBlks(dv,buf,blk,cnt);" + NL
+                          + TAB*2 + "break;" + NL)
             write(root / "Kernel/BlkDev/DskBlk.HC", read_case + write_case)
             write(root / "Kernel/BlkDev/DskAddDev.HC",
-                  "    case BDT_ATA:\\n    case BDT_ATAPI:\\n"
-                  "      for (i=0;i<BLKDEVS_NUM;i++) {\\n"
-                  "\\t  ATAReadBlks(bd,&mbr,0,1);\\n"
-                  "\\t  ATAReadBlks(bd,&mbr,offset,1);\\n"
-                  "\\t\\t  ATAReadBlks(bd,&br,dv->drv_offset,1);\\n"
-                  '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,ON);}");\\n'
-                  "    StreamDoc(kernel_cfg->add_dev);\\n"
-                  '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,ON);}");\\n'
-                  "  };\\n}\\n")
+                  "    case BDT_ATA:" + NL + "    case BDT_ATAPI:" + NL
+                  + "      for (i=0;i<BLKDEVS_NUM;i++) {" + NL
+                  + TAB*2 + "ATAReadBlks(bd,&mbr,0,1);" + NL
+                  + TAB*2 + "ATAReadBlks(bd,&mbr,offset,1);" + NL
+                  + TAB*3 + "ATAReadBlks(bd,&br,dv->drv_offset,1);" + NL
+                  + '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,OFF);}");' + NL
+                  + "    StreamDoc(kernel_cfg->add_dev);" + NL
+                  + '    StreamPrint("#exe {Option(OPTf_WARN_PAREN,ON);}");' + NL
+                  + "  };" + NL + "}")
 
             driver_source = DRIVER.read_text()
             apply_source_patches(root, driver_source)
