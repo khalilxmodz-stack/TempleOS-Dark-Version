@@ -13,7 +13,7 @@ REQUIRED = {
         "USB_SCSI_INQUIRY", "USB_SCSI_READ_CAPACITY_10",
         "USB_SCSI_READ_10", "USB_SCSI_WRITE_10",
         "USB_SCSI_SYNCHRONIZE_CACHE_10", "USBMSDRead", "USBMSDWrite",
-        "MemPagAlloc(4)",
+        "MemPagAlloc(40)",
     ),
     "Kernel/KernelA.HH": ("BDF_USB_MSC", "BDf_USB_MSC"),
     "Kernel/BlkDev/MakeBlkDev.HC": ('#include "USBMassStorage"'),
@@ -44,6 +44,14 @@ def verify(source: Path) -> None:
         raise RuntimeError("USB MSC SCSI/Bulk-Only interface match is missing")
     if "USB_MSD_SECTOR_SIZE            512" not in block:
         raise RuntimeError("512-byte logical-sector restriction is missing")
+    for marker in (
+        "#define UHCI_CMD_CONFIGURE             0x0040",
+        "#define UHCI_STS_HALTED                0x0020",
+        "#define UHCI_PORT_CHANGE_BITS          0x000A",
+        "(hc->dma_mem+sizeof(CMemBlk)+0xFFF)&~0xFFF",
+    ):
+        if marker not in block:
+            raise RuntimeError(f"UHCI hardware/DMA marker is missing: {marker}")
     print("USB_MASS_STORAGE_SOURCE_OK")
 
 
