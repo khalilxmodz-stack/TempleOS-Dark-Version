@@ -1,0 +1,35 @@
+# USB mass-storage driver
+
+## Current milestone
+
+The repository now carries a source-level UHCI 1.1 + USB Mass-Storage Class Bulk-Only Transport driver. The patcher wires it into TempleOS block I/O and the patched source is included in the source artifact.
+
+**This driver is not yet active in the downloadable TempleOS-Dark.img.** The current image pipeline changes the palette inside a prebuilt kernel; it does not compile HolyC. In that image, session writes still go to the RAM disk and are not persistent.
+
+## Implemented in the source patch
+
+- PCI class scan for UHCI controllers (0x0C0300) and two root ports per controller.
+- DMA frame list, queue head, transfer descriptors, and control/bulk transfers.
+- USB device/configuration descriptor enumeration and endpoint selection.
+- MSC SCSI-transparent interface with Bulk-Only Transport CBW/CSW validation.
+- SCSI INQUIRY, READ CAPACITY(10), READ(10), WRITE(10), and SYNCHRONIZE CACHE(10).
+- Dispatch through TempleOS BlkRead / BlkWrite, preserving the existing RedSea/FAT32 filesystem code and ATA path.
+- A cache synchronization command after writes; failure is returned as a write error rather than reported as durable success.
+
+## Initial support boundary
+
+This first driver is intentionally narrow: UHCI 1.1 controllers; direct-attached full-speed USB MSC devices using Bulk-Only Transport and SCSI transparent commands; 512-byte logical sectors, READ CAPACITY(10), and MBR partition tables; transfers up to 4 KiB per SCSI command.
+
+It does not support OHCI, EHCI, xHCI-only controllers, USB hubs, USB Attached SCSI (UAS), GPT, 4Kn-only media, or safe removal while mounted. High-speed-only USB ports will not be detected by this UHCI path. Use a single-partition MBR USB stick formatted with FAT32 or RedSea, and do not unplug it while mounted.
+
+## Apply and verify the source patch
+
+    python3 tools/apply_source_patches.py --source upstream/TempleOS
+    python3 tools/verify_usb_source.py --source upstream/TempleOS
+    python3 -m unittest discover -s tests -v
+
+GitHub Actions runs these source checks and archives the patched TempleOS tree. Its existing QEMU smoke test still boots the previous prebuilt, palette-only image; it does not execute this driver yet.
+
+## Required next build milestone
+
+The project must complete a self-hosted in-guest TempleOS kernel build, package the newly compiled kernel in a fresh USB image, then run QEMU tests that attach a separate writable USB disk, enumerate it, create and read back a file, power-cycle the VM, and verify that the file is still present. Only after those tests pass can the downloadable image be called USB-persistent.

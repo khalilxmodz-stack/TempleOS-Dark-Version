@@ -39,4 +39,4 @@ The stock sound code provides note/music playback and sound-file generation, but
 
 ## Validation
 
-CI runs the palette unit tests, rebuilds the raw `.img`, and boots it under QEMU for the existing smoke test. A successful image build validates the palette patch and boot path only; it does not imply that persistent USB storage or a full source rebuild is implemented.
+CI applies and verifies the USB source patch, runs palette and patcher tests, archives the patched TempleOS source tree, rebuilds the existing raw .img from a prebuilt kernel, and boots that image under QEMU. The QEMU smoke test does not execute the new driver; the workflow therefore validates source integration and the old boot image, not compiled USB storage.

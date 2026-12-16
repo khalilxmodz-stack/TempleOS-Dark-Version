@@ -29,7 +29,7 @@ The exact upstream source snapshot is pinned as a Git submodule at `upstream/Tem
 ## Feature status
 
 - `sound/` is the repository drop-folder for future `.wav` tracks. The current boot image does not yet include a WAV playback engine, so adding tracks there does not make them play in TempleOS.
-- The USB image boots TempleOS as a RAM disk. Files written during a live session are not automatically persisted to the USB stick; persistent USB storage needs a runtime USB mass-storage driver and a mounted writable device.
+- A source-level UHCI USB Mass-Storage driver patch is included for direct full-speed MSC/Bulk-Only devices with 512-byte sectors. It connects USB sectors to the existing RedSea/FAT32 block layer and requests SCSI cache synchronization after writes. It is not active in the downloadable IMG until the self-hosted TempleOS kernel rebuild is completed. See docs/USB_STORAGE.md.
 - Mouse movement remains on the stock input path. A smoother cursor requires a kernel-side movement/interpolation change, not just a palette edit.
 
 These limitations are tracked in [the implementation status note](docs/IMPLEMENTATION_STATUS.md).

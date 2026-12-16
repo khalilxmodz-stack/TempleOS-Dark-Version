@@ -13,6 +13,7 @@ on:
       - "upstream/**"
       - ".github/workflows/**"
       - "source/**"
+      - "patches/**"
   workflow_dispatch:
 
 permissions:
@@ -31,17 +32,26 @@ jobs:
       - name: Verify pinned upstream TempleOS source
         run: python3 tools/verify_source.py --source upstream/TempleOS
 
-      - name: Archive source snapshot and provenance
+      - name: Apply project-owned USB mass-storage kernel patches
+        run: python3 tools/apply_source_patches.py --source upstream/TempleOS
+
+      - name: Verify patched USB mass-storage integration
+        run: python3 tools/verify_usb_source.py --source upstream/TempleOS
+
+      - name: Archive patched source snapshot and provenance
         run: |
           mkdir -p dist
-          git -C upstream/TempleOS archive --format=tar HEAD | gzip -n > dist/TempleOS-Source.tar.gz
+          tar --sort=name --mtime='UTC 2020-01-01' --owner=0 --group=0 --numeric-owner \
+            --exclude=.git -C upstream/TempleOS -czf dist/TempleOS-Source.tar.gz .
           cat > dist/TempleOS-Source-Provenance.txt <<'EOF'
           repository=https://github.com/cia-foundation/TempleOS.git
           commit=c26482bb6ad3f80106d28504ec5db3c6a360732c
+          local_patch=UHCI_USB_MSC_BOT_SCSI_source_only
+          kernel_image_status=not_rebuilt_by_current_CI
           EOF
           sha256sum dist/TempleOS-Source.tar.gz | tee dist/TempleOS-Source.tar.gz.sha256
 
-      - name: Verify Visual Studio-inspired palette patch
+      - name: Verify Visual Studio-inspired palette and USB source patch
         run: python3 -m unittest discover -s tests -v
 
       - name: Install QEMU and validation tools

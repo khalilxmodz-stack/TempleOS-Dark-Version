@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Static checks for the project-owned TempleOS USB MSC source integration."""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+
+REQUIRED = {
+    "Kernel/BlkDev/USBMassStorage.HC": (
+        "USBHCInit", "USBHCPortReset", "USBMSDEnumerate",
+        "USB_MSC_CBW_SIGNATURE", "USB_MSC_CSW_SIGNATURE",
+        "USB_SCSI_INQUIRY", "USB_SCSI_READ_CAPACITY_10",
+        "USB_SCSI_READ_10", "USB_SCSI_WRITE_10",
+        "USB_SCSI_SYNCHRONIZE_CACHE_10", "USBMSDRead", "USBMSDWrite",
+        "MemPagAlloc(4)",
+    ),
+    "Kernel/KernelA.HH": ("BDF_USB_MSC", "BDf_USB_MSC"),
+    "Kernel/BlkDev/MakeBlkDev.HC": ('#include "USBMassStorage"'),
+    "Kernel/BlkDev/DskBlkDev.HC": ("USBMSDDeviceReady", "USBMSDDetach"),
+    "Kernel/BlkDev/DskBlk.HC": ("USBMSDRead", "USBMSDWrite"),
+    "Kernel/BlkDev/DskAddDev.HC": ("USBMassStorageInit", "BDF_USB_MSC"),
+}
+
+
+def verify(source: Path) -> None:
+    missing = []
+    for relative, markers in REQUIRED.items():
+        path = source / relative
+        if not path.is_file():
+            missing.append(f"{relative}: missing file")
+            continue
+        content = path.read_text(errors="replace")
+        for marker in markers:
+            if marker not in content:
+                missing.append(f"{relative}: missing marker {marker!r}")
+    if missing:
+        raise RuntimeError("USB source integration incomplete:\n- " + "\n- ".join(missing))
+
+    block = (source / "Kernel/BlkDev/USBMassStorage.HC").read_text(errors="replace")
+    if "0x0C0300" not in block:
+        raise RuntimeError("UHCI PCI class scan marker is missing")
+    if "USB_MSC_SUBCLASS_SCSI" not in block or "USB_MSC_PROTOCOL_BULK_ONLY" not in block:
+        raise RuntimeError("USB MSC SCSI/Bulk-Only interface match is missing")
+    if "USB_MSD_SECTOR_SIZE            512" not in block:
+        raise RuntimeError("512-byte logical-sector restriction is missing")
+    print("USB_MASS_STORAGE_SOURCE_OK")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=Path, default=Path("upstream/TempleOS"))
+    args = parser.parse_args()
+    verify(args.source)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        raise SystemExit(f"USB_SOURCE_VERIFY_FAILED: {exc}")
