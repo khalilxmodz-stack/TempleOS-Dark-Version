@@ -4,7 +4,7 @@
 // Example: USBStorageWriteTest('D');
 public U0 USBStorageWriteTest(U8 drv_let='D')
 {
-  U8 *filename=MStrPrint("%C:/USB_PERSISTENCE_TEST.TXT",drv_let);
+  U8 *filename=MStrPrint("%C:/USBTEST.TXT",drv_let);
   U8 payload[]="TempleOS USB storage persistence check 2026.\n";
   U8 *readback;
   I64 size=0;
@@ -26,7 +26,7 @@ public U0 USBStorageWriteTest(U8 drv_let='D')
 // Run this after reboot to verify the saved file still exists on the USB disk.
 public U0 USBStorageVerifyTest(U8 drv_let='D')
 {
-  U8 *filename=MStrPrint("%C:/USB_PERSISTENCE_TEST.TXT",drv_let);
+  U8 *filename=MStrPrint("%C:/USBTEST.TXT",drv_let);
   U8 expected[]="TempleOS USB storage persistence check 2026.\n";
   U8 *readback;
   I64 size=0;
