@@ -51,6 +51,8 @@
 
 #define USB_MSC_CBW_SIGNATURE          0x43425355
 #define USB_MSC_CSW_SIGNATURE          0x53425355
+#define USB_SCSI_TEST_UNIT_READY       0x00
+#define USB_SCSI_REQUEST_SENSE         0x03
 #define USB_SCSI_INQUIRY               0x12
 #define USB_SCSI_READ_CAPACITY_10      0x25
 #define USB_SCSI_READ_10               0x28
@@ -334,11 +336,11 @@ Bool USBMSDReset(CUSBMSD *d)
 }
 
 Bool USBMSDCommand(CUSBMSD *d,U8 *cdb,U8 cdb_len,
-                   U32 data_len,Bool data_in,U8 *data)
+                   U32 data_len,Bool data_in,U8 *data,U8 *scsi_status=NULL)
 {
   U8 cbw[31],csw[13];
   U32 tag;
-  Bool okay=FALSE;
+  Bool transport_ok=FALSE,okay=FALSE;
   if (cdb_len<1 || cdb_len>16 || data_len>USB_MSD_MAX_XFER)
     return FALSE;
 
@@ -346,6 +348,8 @@ Bool USBMSDCommand(CUSBMSD *d,U8 *cdb,U8 cdb_len,
     Yield;
   MemSet(cbw,0,sizeof(cbw));
   MemSet(csw,0,sizeof(csw));
+  if (scsi_status)
+    *scsi_status=0xFF;
   tag=++d->next_tag;
   USBWriteLE32(cbw,USB_MSC_CBW_SIGNATURE);
   USBWriteLE32(cbw+4,tag);
@@ -359,10 +363,18 @@ Bool USBMSDCommand(CUSBMSD *d,U8 *cdb,U8 cdb_len,
         (!data_len || USBMSDBulk(d,data_in,data,data_len)) &&
         USBMSDBulk(d,TRUE,csw,sizeof(csw)) &&
         USBReadLE32(csw)==USB_MSC_CSW_SIGNATURE &&
-        USBReadLE32(csw+4)==tag && csw[12]==0 &&
-        USBReadLE32(csw+8)==0)
-    okay=TRUE;
-  else
+        USBReadLE32(csw+4)==tag)
+    transport_ok=TRUE;
+
+  if (transport_ok) {
+    if (scsi_status)
+      *scsi_status=csw[12];
+    if (csw[12]==0 && USBReadLE32(csw+8)==0)
+      okay=TRUE;
+    else if (csw[12]!=1)
+      USBMSDReset(d); // Phase error or malformed residue: recover BOT.
+    // A valid CHECK CONDITION (status 1) is followed by REQUEST SENSE.
+  } else
     USBMSDReset(d);
   LBtr(&d->hc->locked,0);
   return okay;
@@ -370,8 +382,28 @@ Bool USBMSDCommand(CUSBMSD *d,U8 *cdb,U8 cdb_len,
 
 Bool USBMSDReady(CUSBMSD *d)
 {
-  U8 cdb[10],info[36],capacity[8];
+  U8 cdb[10],info[36],capacity[8],sense[18],scsi_status=0xFF;
+  I64 retry;
   if (!d->used)
+    return FALSE;
+
+  // Clear Unit Attention / report media readiness before capacity discovery.
+  MemSet(cdb,0,sizeof(cdb));
+  cdb[0]=USB_SCSI_TEST_UNIT_READY;
+  for (retry=0;retry<3;retry++) {
+    if (USBMSDCommand(d,cdb,6,0,FALSE,NULL,&scsi_status))
+      break;
+    if (scsi_status!=1)
+      return FALSE;
+    MemSet(cdb,0,sizeof(cdb));
+    cdb[0]=USB_SCSI_REQUEST_SENSE;
+    cdb[4]=sizeof(sense);
+    if (!USBMSDCommand(d,cdb,6,sizeof(sense),TRUE,sense))
+      return FALSE;
+    MemSet(cdb,0,sizeof(cdb));
+    cdb[0]=USB_SCSI_TEST_UNIT_READY;
+  }
+  if (retry==3)
     return FALSE;
 
   MemSet(cdb,0,sizeof(cdb));

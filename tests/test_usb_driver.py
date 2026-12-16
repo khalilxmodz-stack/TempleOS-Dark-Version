@@ -25,6 +25,7 @@ class USBSourcePatchTests(unittest.TestCase):
         for token in (
             "USBHCInit", "USBHCPortReset", "USBMSDEnumerate",
             "USB_MSC_CBW_SIGNATURE", "USB_MSC_CSW_SIGNATURE",
+            "USB_SCSI_TEST_UNIT_READY", "USB_SCSI_REQUEST_SENSE",
             "USB_SCSI_READ_10", "USB_SCSI_WRITE_10",
             "USB_SCSI_SYNCHRONIZE_CACHE_10",
         ):
@@ -43,6 +44,8 @@ class USBSourcePatchTests(unittest.TestCase):
         self.assertNotIn("UHCI_CONFIG", source)
         self.assertIn("OutU16(port,UHCI_PORT_RESET|UHCI_PORT_CHANGE_BITS)", source)
         self.assertIn("public U0 USBScan()", source)
+        self.assertIn("USB_SCSI_REQUEST_SENSE", source)
+        self.assertIn("if (scsi_status!=1)", source)
 
     def test_patcher_is_idempotent_and_wires_block_io(self):
         with tempfile.TemporaryDirectory() as tmp:
