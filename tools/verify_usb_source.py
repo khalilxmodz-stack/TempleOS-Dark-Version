@@ -10,10 +10,12 @@ REQUIRED = {
     "Kernel/BlkDev/USBMassStorage.HC": (
         "USBHCInit", "USBHCPortReset", "USBMSDEnumerate",
         "USB_MSC_CBW_SIGNATURE", "USB_MSC_CSW_SIGNATURE",
+        "USB_SCSI_TEST_UNIT_READY", "USB_SCSI_REQUEST_SENSE",
         "USB_SCSI_INQUIRY", "USB_SCSI_READ_CAPACITY_10",
         "USB_SCSI_READ_10", "USB_SCSI_WRITE_10",
         "USB_SCSI_SYNCHRONIZE_CACHE_10", "USBMSDRead", "USBMSDWrite",
-        "MemPagAlloc(64)",
+        "MemPagAlloc(64)", "USB_MSD_MAX_TD                 520",
+        "public U0 USBScan()",
     ),
     "Kernel/KernelA.HH": ("BDF_USB_MSC", "BDf_USB_MSC"),
     "Kernel/BlkDev/MakeBlkDev.HC": ('#include "USBMassStorage"'),
