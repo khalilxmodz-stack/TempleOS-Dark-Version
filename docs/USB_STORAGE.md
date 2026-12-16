@@ -9,7 +9,7 @@ The repository now carries a source-level UHCI 1.1 + USB Mass-Storage Class Bulk
 ## Implemented in the source patch
 
 - PCI class scan for UHCI controllers (0x0C0300) and two root ports per controller.
-- DMA frame list aligned to 4 KiB, queue head, transfer descriptors, and control/bulk transfers. The DMA allocator reserves 40 TempleOS pages (512 bytes each) while retaining the CMemBlk allocation header.
+- DMA frame list aligned to 4 KiB, queue head, transfer descriptors, and control/bulk transfers. The DMA allocator reserves 64 TempleOS pages (512 bytes each) while retaining the CMemBlk allocation header.
 - USB device/configuration descriptor enumeration and endpoint selection.
 - MSC SCSI-transparent interface with Bulk-Only Transport CBW/CSW validation.
 - SCSI INQUIRY, READ CAPACITY(10), READ(10), WRITE(10), and SYNCHRONIZE CACHE(10).
@@ -18,7 +18,7 @@ The repository now carries a source-level UHCI 1.1 + USB Mass-Storage Class Bulk
 
 ## Initial support boundary
 
-This first driver is intentionally narrow: UHCI 1.1 controllers; direct-attached full-speed USB MSC devices using Bulk-Only Transport and SCSI transparent commands; 512-byte logical sectors, READ CAPACITY(10), and MBR partition tables; transfers up to 4 KiB per SCSI command.
+This first driver is intentionally narrow: UHCI 1.1 controllers; direct-attached full-speed USB MSC devices using Bulk-Only Transport and SCSI transparent commands; 512-byte logical sectors, READ CAPACITY(10), and MBR partition tables; transfers up to 4 KiB per SCSI command, including eight-byte full-speed bulk max-packet devices.
 
 It does not support OHCI, EHCI, xHCI-only controllers, USB hubs, USB Attached SCSI (UAS), GPT, 4Kn-only media, or safe removal while mounted. High-speed-only USB ports will not be detected by this UHCI path. Use a single-partition MBR USB stick formatted with FAT32 or RedSea, and do not unplug it while mounted.
 

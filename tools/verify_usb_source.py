@@ -13,7 +13,7 @@ REQUIRED = {
         "USB_SCSI_INQUIRY", "USB_SCSI_READ_CAPACITY_10",
         "USB_SCSI_READ_10", "USB_SCSI_WRITE_10",
         "USB_SCSI_SYNCHRONIZE_CACHE_10", "USBMSDRead", "USBMSDWrite",
-        "MemPagAlloc(40)",
+        "MemPagAlloc(64)",
     ),
     "Kernel/KernelA.HH": ("BDF_USB_MSC", "BDf_USB_MSC"),
     "Kernel/BlkDev/MakeBlkDev.HC": ('#include "USBMassStorage"'),

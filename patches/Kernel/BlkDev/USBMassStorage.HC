@@ -2,7 +2,7 @@
 
 #define USB_MSD_MAX_HC                 8
 #define USB_MSD_MAX_DEV                8
-#define USB_MSD_MAX_TD                 128
+#define USB_MSD_MAX_TD                 520
 #define USB_MSD_SECTOR_SIZE            512
 #define USB_MSD_MAX_XFER               4096
 
@@ -508,7 +508,7 @@ Bool USBHCInit(CUSBHC *hc,I64 location)
 
   // TempleOS memory pages are 512 bytes. Allocate enough pages for a
   // page-aligned 4 KiB frame list plus queue/TD storage and a 4 KiB data buffer.
-  hc->dma_mem=MemPagAlloc(40);
+  hc->dma_mem=MemPagAlloc(64);
   if (!hc->dma_mem)
     return FALSE;
   if ((U64)hc->dma_mem>=0x100000000) {
@@ -522,10 +522,10 @@ Bool USBHCInit(CUSBHC *hc,I64 location)
   hc->frame_list=hc->dma;
   hc->qh=hc->dma+0x1000;
   hc->td=hc->dma+0x1010;
-  hc->buffer=hc->dma+0x2000;
+  hc->buffer=hc->dma+0x4000;
   if ((U32)hc->dma&0xFFF || ((U32)hc->frame_list&0xFFF) ||
         ((U32)hc->qh&0xF) || ((U32)hc->td&0xF) ||
-        (U32)(hc->buffer+USB_MSD_MAX_XFER)>(U32)(hc->dma_mem+40*512)) {
+        (U32)(hc->buffer+USB_MSD_MAX_XFER)>(U32)(hc->dma_mem+64*512)) {
     MemPagFree(hc->dma_mem(CMemBlk *));
     hc->dma_mem=NULL;
     hc->dma=NULL;

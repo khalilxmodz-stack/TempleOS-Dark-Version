@@ -36,7 +36,9 @@ class USBSourcePatchTests(unittest.TestCase):
         self.assertIn("#define UHCI_CMD_CONFIGURE             0x0040", source)
         self.assertIn("#define UHCI_STS_HALTED                0x0020", source)
         self.assertIn("#define UHCI_PORT_CHANGE_BITS          0x000A", source)
-        self.assertIn("MemPagAlloc(40)", source)
+        self.assertIn("MemPagAlloc(64)", source)
+        self.assertIn("#define USB_MSD_MAX_TD                 520", source)
+        self.assertIn("hc->buffer=hc->dma+0x4000", source)
         self.assertIn("(hc->dma_mem+sizeof(CMemBlk)+0xFFF)&~0xFFF", source)
         self.assertNotIn("UHCI_CONFIG", source)
 
