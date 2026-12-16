@@ -21,7 +21,7 @@ REQUIRED = {
     "Kernel/BlkDev/MakeBlkDev.HC": ('#include "USBMassStorage"'),
     "Kernel/BlkDev/DskBlkDev.HC": ("USBMSDDeviceReady", "USBMSDDetach"),
     "Kernel/BlkDev/DskBlk.HC": ("USBMSDRead", "USBMSDWrite"),
-    "patches/USBStorageTest.HC": ("USBStorageWriteTest", "USBStorageVerifyTest", "FileWrite", "FileRead", "MemCmp"),
+    "Kernel/BlkDev/USBStorageTest.HC": ("USBStorageWriteTest", "USBStorageVerifyTest", "FileWrite", "FileRead", "MemCmp"),
     "Kernel/BlkDev/DskAddDev.HC": ("USBMassStorageInit", "BDF_USB_MSC"),
 }
 

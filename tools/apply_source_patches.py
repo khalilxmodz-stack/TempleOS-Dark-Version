@@ -34,7 +34,7 @@ def replace_once(path: Path, old: str, new: str) -> None:
         )
 
 
-def apply_source_patches(source: Path, driver: str) -> None:
+def apply_source_patches(source: Path, driver: str, persistence_test: str | None = None) -> None:
     if not source.is_dir():
         raise RuntimeError(f"TempleOS source directory not found: {source}")
 
@@ -169,13 +169,22 @@ def apply_source_patches(source: Path, driver: str) -> None:
     if not driver_path.exists():
         write_source(driver_path, driver)
 
+    if persistence_test is not None:
+        test_path = source / "Kernel/BlkDev/USBStorageTest.HC"
+        if test_path.exists() and read_source(test_path) != persistence_test:
+            raise RuntimeError(f"{test_path}: existing file differs from local persistence test")
+        if not test_path.exists():
+            write_source(test_path, persistence_test)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, default=Path("upstream/TempleOS"))
     parser.add_argument("--driver", type=Path, default=Path("patches/Kernel/BlkDev/USBMassStorage.HC"))
+    parser.add_argument("--persistence-test", type=Path, default=Path("patches/USBStorageTest.HC"))
     args = parser.parse_args()
-    apply_source_patches(args.source, args.driver.read_text(encoding="ascii"))
+    apply_source_patches(args.source, args.driver.read_text(encoding="ascii"),
+                         args.persistence_test.read_text(encoding="ascii"))
     print("USB_MASS_STORAGE_SOURCE_PATCH_OK")
     return 0
 

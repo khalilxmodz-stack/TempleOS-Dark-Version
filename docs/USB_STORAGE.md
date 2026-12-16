@@ -33,9 +33,9 @@ Use the drive letter shown by `DrvRep` with normal file operations. For example,
 
 ## File-level persistence check
 
-The source package includes `patches/USBStorageTest.HC`. After the patched kernel is compiled and the USB disk has been mounted, load that file in TempleOS and run the write/read check with the drive letter reported by `DrvRep`:
+The source package installs `USBStorageTest.HC` under `::/Kernel/BlkDev/`. After the patched kernel is compiled and the USB disk has been mounted, load that file in TempleOS and run the write/read check with the drive letter reported by `DrvRep`:
 
-    #include "USBStorageTest.HC";
+    #include "::/Kernel/BlkDev/USBStorageTest.HC";
     USBStorageWriteTest('D');
 
 Then reboot TempleOS, make sure the same USB drive is mounted again, and run:

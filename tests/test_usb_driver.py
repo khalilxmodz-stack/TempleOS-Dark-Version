@@ -89,10 +89,11 @@ class USBSourcePatchTests(unittest.TestCase):
                   + "  };" + NL + "}")
 
             driver_source = DRIVER.read_text()
-            apply_source_patches(root, driver_source)
+            persistence_test = (ROOT / "patches/USBStorageTest.HC").read_text()
+            apply_source_patches(root, driver_source, persistence_test)
             first = {p.relative_to(root).as_posix(): p.read_text()
                      for p in root.rglob("*") if p.is_file()}
-            apply_source_patches(root, driver_source)
+            apply_source_patches(root, driver_source, persistence_test)
             second = {p.relative_to(root).as_posix(): p.read_text()
                       for p in root.rglob("*") if p.is_file()}
             self.assertEqual(first, second)
@@ -100,6 +101,7 @@ class USBSourcePatchTests(unittest.TestCase):
             self.assertIn("USBMSDWrite", second["Kernel/BlkDev/DskBlk.HC"])
             self.assertIn("USBMassStorageInit", second["Kernel/BlkDev/DskAddDev.HC"])
             self.assertTrue((root / "Kernel/BlkDev/USBMassStorage.HC").is_file())
+            self.assertEqual((root / "Kernel/BlkDev/USBStorageTest.HC").read_text(), persistence_test)
             self.assertIn("BlkDevAdd(bd,I64_MIN,FALSE,FALSE)", driver_source)
 
 
