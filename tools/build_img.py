@@ -27,30 +27,10 @@ PALETTE_PATHS = (
     "Adam/Gr/GrPalette.HC",
 )
 
-# RGB values for TempleOS palette indices 0..15.
-# Preserve the original BLACK-background / WHITE-foreground roles:
-# index 0 stays charcoal, while index 15 must remain a bright text color.
-DARK_PALETTE_OVERRIDES = {
-    # Visual Studio Dark-inspired accents, preserving TempleOS's 16-color indices.
-    0: "0x1E1E1E1E1E1E",  # BLACK slot: dark desktop/terminal background
-    1: "0x56569C9CD6D6",  # blue
-    2: "0x6A6A99995555",  # green
-    3: "0x4E4EC9C9B0B0",  # teal
-    4: "0xCECE91917878",  # warm string orange
-    5: "0xC5C58686C0C0",  # purple
-    6: "0xDCDCDCDCAAAA",  # yellow
-    7: "0xD4D4D4D4D4D4",  # primary foreground
-    8: "0xA0A0A0A0A0A0",  # muted foreground; retains readable contrast
-    9: "0x9C9CDCDCFEFE",  # light blue
-    10: "0xB5B5CECEA8A8", # pale green
-    11: "0x4F4FC1C1FFFF", # bright cyan
-    12: "0xF4F447474747", # error red
-    13: "0xD7D7BABA7D7D", # warm yellow
-    14: "0xB2B26767E6E6", # accent purple
-    15: "0xE8E8E8E8E8E8", # WHITE slot: readable default text foreground
-}
-
-
+try:
+    from tools.dracula_theme import DARK_PALETTE_OVERRIDES, patch_theme_source_file, theme_source
+except ModuleNotFoundError:
+    from dracula_theme import DARK_PALETTE_OVERRIDES, patch_theme_source_file, theme_source
 
 
 def sha256(data: bytes) -> str:
@@ -157,6 +137,95 @@ def find_single_file(data: bytes, wanted: str):
             f"Expected one {wanted!r} file, found {len(matches)}; nearby entries: {found[:20]}"
         )
     return matches[0]
+
+
+
+def patch_embedded_theme_source(
+    inner_iso: bytearray, base_sector: int, root_cluster: int, wanted_path: str
+) -> dict:
+    """Patch a HolyC runtime source file while respecting its RedSea allocation."""
+    entries = list(redsea_walk(inner_iso, root_cluster, base_sector=base_sector))
+    wanted = wanted_path.casefold()
+    matches = []
+    for entry in entries:
+        candidate = entry[0].casefold()
+        if wanted == "homesys.hc":
+            matched = (
+                candidate == "homesys.hc"
+                or candidate == "homesys.hc.z"
+                or candidate.endswith("/home/homesys.hc")
+                or candidate.endswith("/home/homesys.hc.z")
+            )
+        else:
+            matched = (
+                candidate == wanted
+                or candidate == wanted + ".z"
+                or candidate.endswith("/" + wanted)
+                or candidate.endswith("/" + wanted + ".z")
+            )
+        if matched:
+            matches.append(entry)
+
+    if len(matches) != 1:
+        raise ValueError(
+            f"Expected one embedded {wanted_path} source file, found "
+            f"{len(matches)}: {[entry[0] for entry in matches[:12]]}"
+        )
+
+    path, cluster, old_size, _attributes = matches[0]
+    offset = (base_sector + cluster) * BLOCK
+    if old_size <= 0 or offset + old_size > len(inner_iso):
+        raise ValueError(f"Embedded source file points outside the ISO: {path}")
+
+    stored = bytes(inner_iso[offset:offset + old_size])
+    compressed = path.casefold().endswith(".z")
+    source = arc_expand(stored) if compressed else stored
+    modified_source = patch_theme_source_file(path, source)
+    if modified_source == source:
+        return {
+            "path": path,
+            "old_bytes": old_size,
+            "new_bytes": old_size,
+            "allocated_bytes": ((old_size + BLOCK - 1) // BLOCK) * BLOCK,
+            "changed": False,
+        }
+
+    replacement = arc_compress(modified_source) if compressed else modified_source
+    if compressed and arc_expand(replacement) != modified_source:
+        raise ValueError(f"TempleOS compression round-trip failed for {path}")
+
+    allocated = ((old_size + BLOCK - 1) // BLOCK) * BLOCK
+    if len(replacement) > allocated:
+        raise ValueError(
+            f"Dracula patch for {path} needs {len(replacement)} bytes; "
+            f"its existing RedSea allocation holds {allocated}. "
+            "Refusing to overwrite a neighboring file."
+        )
+
+    inner_iso[offset:offset + allocated] = replacement + b"\0" * (allocated - len(replacement))
+    if len(replacement) != old_size:
+        redsea_set_file_size(inner_iso, base_sector, root_cluster, path, len(replacement))
+
+    check = [
+        entry for entry in redsea_walk(inner_iso, root_cluster, base_sector=base_sector)
+        if entry[0].casefold() == path.casefold()
+    ]
+    if len(check) != 1:
+        raise ValueError(f"Patched source file disappeared from RedSea: {path}")
+    _path, check_cluster, check_size, _attr = check[0]
+    check_offset = (base_sector + check_cluster) * BLOCK
+    check_stored = bytes(inner_iso[check_offset:check_offset + check_size])
+    check_source = arc_expand(check_stored) if compressed else check_stored
+    if check_source != modified_source:
+        raise ValueError(f"Dracula source verification failed for {path}")
+
+    return {
+        "path": path,
+        "old_bytes": old_size,
+        "new_bytes": len(replacement),
+        "allocated_bytes": allocated,
+        "changed": True,
+    }
 
 
 def arc_expand(archive: bytes) -> bytes:
@@ -359,35 +428,6 @@ def arc_compress(source: bytes) -> bytes:
     return archive
 
 
-def theme_source(source: bytes) -> bytes:
-    """Patch the default background color without changing the source layout."""
-    text = source.decode("latin1")
-    pattern = re.compile(
-        r"public\s+CBGR48\s+gr_palette_std\s*\[\s*COLORS_NUM\s*\]\s*=\s*\{.*?\};",
-        re.DOTALL,
-    )
-    match = pattern.search(text)
-    if not match or len(pattern.findall(text)) != 1:
-        raise ValueError("Expected exactly one gr_palette_std initializer")
-
-    initializer = match.group(0)
-    values = list(re.finditer(r"0x[0-9A-Fa-f]{12}", initializer))
-    if len(values) != 16:
-        raise ValueError(f"Expected 16 palette values, found {len(values)}")
-
-    # Apply replacements from right to left so all original whitespace,
-    # commas, comments, and line breaks remain byte-for-byte unchanged.
-    for index, replacement in sorted(DARK_PALETTE_OVERRIDES.items(), reverse=True):
-        old = values[index]
-        initializer = initializer[:old.start()] + replacement + initializer[old.end():]
-
-    updated = text[:match.start()] + initializer + text[match.end():]
-    if (updated == text
-            or any(value.encode("ascii") not in updated.encode("latin1")
-                   for value in DARK_PALETTE_OVERRIDES.values())):
-        raise ValueError("Complete dark palette substitutions were not applied")
-    return updated.encode("latin1")
-
 def patch_usb_image(base_path: Path, output_path: Path) -> dict:
     image = bytearray(base_path.read_bytes())
     original_size = len(image)
@@ -483,6 +523,18 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
                    for value in DARK_PALETTE_OVERRIDES.values())):
         raise ValueError("Patched dark palette verification failed")
 
+    theme_source_reports = []
+    for source_path in (
+        "HomeSys.HC",
+        "Adam/DolDoc/DocNew.HC",
+        "Adam/WallPaper.HC",
+        "Adam/Menu.HC",
+        "Kernel/KTask.HC",
+    ):
+        theme_source_reports.append(
+            patch_embedded_theme_source(inner_iso, inner_base, inner_root, source_path)
+        )
+
     # Replace only the original ISO payload; loader markers and outer image stay intact.
     absolute_iso_start = wrapper_offset + iso_start_in_wrapper
     image[absolute_iso_start:absolute_iso_start + embedded_size] = inner_iso
@@ -502,6 +554,7 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
         "palette_new_bytes": len(replacement_file),
         "palette_allocated_bytes": allocated_bytes,
         "palette_sha256": sha256(modified_source),
+        "dracula_source_files": theme_source_reports,
     }
 
 

@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+try:
+    from tools.dracula_theme import patch_theme_source_file
+except ModuleNotFoundError:
+    from dracula_theme import patch_theme_source_file
 
 NL = chr(10)
 TAB = chr(9)
@@ -37,6 +41,24 @@ def replace_once(path: Path, old: str, new: str) -> None:
 def apply_source_patches(source: Path, driver: str, persistence_test: str | None = None) -> None:
     if not source.is_dir():
         raise RuntimeError(f"TempleOS source directory not found: {source}")
+
+    # Patch available source files as well as the boot image so the source
+    # archive and the next self-hosted build use the same Dracula defaults.
+    theme_paths = (
+        "HomeSys.HC",
+        "Adam/DolDoc/DocNew.HC",
+        "Adam/WallPaper.HC",
+        "Adam/Menu.HC",
+        "Kernel/KTask.HC",
+    )
+    for relative_path in theme_paths:
+        theme_path = source / relative_path
+        if theme_path.is_file():
+            original = read_source(theme_path).encode(SOURCE_ENCODING)
+            patched = patch_theme_source_file(relative_path, original)
+            if patched != original:
+                write_source(theme_path, patched.decode(SOURCE_ENCODING))
+
 
     replace_once(
         source / "Kernel/KernelA.HH",
