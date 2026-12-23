@@ -255,7 +255,7 @@ def run_selfhost_build(
         )
         print("TEMPLEOS_STARTOS_HOOK_OK")
         wait_for_marker(
-            build_spec, "BLDSTART.OK", "BUILD_STARTED",
+            build_spec, "BLDSTART.OK", "B",
             process, min(timeout, 180), "BUILDK.HC launch",
         )
         print("TEMPLEOS_BUILD_SCRIPT_STARTED")
@@ -360,6 +360,7 @@ def main() -> int:
     build_script.write_text(
         """Drv('C');
 Cd("/");
+FileWrite("C:/BLDSTART.OK","B",1);
 if (!IsDir("/Tmp")) DirMk("/Tmp");
 #include "C:/Misc/DoDistro.HC";
 FileWrite("C:/BLDDONE.OK","SELFHOST_BUILD_OK",17);
