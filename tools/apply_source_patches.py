@@ -6,8 +6,10 @@ import argparse
 from pathlib import Path
 try:
     from tools.dracula_theme import patch_theme_source_file
+    from tools.runtime_patches import apply_runtime_patches
 except ModuleNotFoundError:
     from dracula_theme import patch_theme_source_file
+    from runtime_patches import apply_runtime_patches
 
 NL = chr(10)
 TAB = chr(9)
@@ -38,7 +40,8 @@ def replace_once(path: Path, old: str, new: str) -> None:
         )
 
 
-def apply_source_patches(source: Path, driver: str, persistence_test: str | None = None) -> None:
+def apply_source_patches(source: Path, driver: str, persistence_test: str | None = None,
+                         syntax_source: str | None = None) -> None:
     if not source.is_dir():
         raise RuntimeError(f"TempleOS source directory not found: {source}")
 
@@ -198,16 +201,21 @@ def apply_source_patches(source: Path, driver: str, persistence_test: str | None
         if not test_path.exists():
             write_source(test_path, persistence_test)
 
+    if syntax_source is not None:
+        apply_runtime_patches(source, syntax_source)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, default=Path("upstream/TempleOS"))
     parser.add_argument("--driver", type=Path, default=Path("patches/Kernel/BlkDev/USBMassStorage.HC"))
     parser.add_argument("--persistence-test", type=Path, default=Path("patches/USBStorageTest.HC"))
+    parser.add_argument("--syntax", type=Path, default=Path("patches/Kernel/EdLiteSyntax.HC"))
     args = parser.parse_args()
     apply_source_patches(args.source, args.driver.read_text(encoding="ascii"),
-                         args.persistence_test.read_text(encoding="ascii"))
-    print("USB_MASS_STORAGE_SOURCE_PATCH_OK")
+                         args.persistence_test.read_text(encoding="ascii"),
+                         args.syntax.read_text(encoding="latin1"))
+    print("USB_AND_KERNEL_RUNTIME_PATCHES_OK")
     return 0
 
 

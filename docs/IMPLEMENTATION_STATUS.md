@@ -21,13 +21,17 @@ The first four source changes are patched into the current embedded ISO. The Ker
 
 A source-level UHCI USB Mass Storage implementation is included, but the current image pipeline does not compile HolyC. It therefore does not activate the driver in the prebuilt kernel. The live session still runs from a RAM disk, and files written during a session are not guaranteed to survive reboot.
 
-### Full dark-mode limits
+### EdLite HolyC syntax highlighting — source patch added
 
-The standard terminal, DolDoc document, menu and desktop status surfaces are Dracula-themed. Applications that deliberately override text attributes, select a different palette, or draw hard-coded RGB images can still display their own colors. The low-level EdLite raw editor remains un-tokenized; this theme patch does not add syntax highlighting.
+EdLite now has a lightweight HolyC lexer for keywords, built-in scalar types, string and character literals, numbers, line/block comments, preprocessor directives and operators. The editor opts into colored raw output only while it is open and restores the previous text attribute and raw flags on exit. RawPutChar uses the task text attribute in text mode and writes foreground bits through the VGA color planes in graphics mode.
 
-### Smooth mouse movement
+### Kernel mouse smoothing — source patch added
 
-Mouse movement remains on the stock input path. Real smoothing requires a kernel-side pointer interpolation/filter and timing tests.
+The kernel mouse state keeps the raw target position separate from the filtered cursor position. A time-based low-pass filter advances the visible pointer each window-manager frame. Button transitions remain immediate, and pointer position snaps to the target when a button is pressed so clicks do not land at a lagging cursor location.
+
+### Runtime activation status
+
+The EdLite, RawPutChar and mouse changes are patched into the archived source tree. The current CI still packages the upstream prebuilt kernel, so these changes are not active in TempleOS-Dark.img until an in-guest self-hosted kernel rebuild is completed and booted.
 
 ### WAV music playback
 

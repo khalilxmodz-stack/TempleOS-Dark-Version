@@ -9,7 +9,7 @@ public U0 USBStorageWriteTest(U8 drv_let='D')
   U8 *readback;
   I64 size=0;
 
-  if (FileWrite(filename,payload,sizeof(payload))) {
+  if (FileWrite(filename,payload,sizeof(payload))==sizeof(payload)) {
     readback=FileRead(filename,&size);
     if (readback && size==sizeof(payload) &&
           !MemCmp(readback,payload,sizeof(payload)))

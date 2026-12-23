@@ -33,16 +33,16 @@ Use the drive letter shown by `DrvRep` with normal file operations. For example,
 
 ## File-level persistence check
 
-The source package installs `USBStorageTest.HC` under `::/Kernel/BlkDev/`. After the patched kernel is compiled and the USB disk has been mounted, load that file in TempleOS and run the write/read check with the drive letter reported by `DrvRep`:
+The source package installs `USBStorageTest.HC` under `::/Kernel/BlkDev/`. After the patched kernel is compiled and the USB disk has been mounted, run `DrvRep;` and identify the test stick's actual drive letter. Do not assume it is always `D:`. Load that file and run the write/read check using the reported letter:
 
     #include "::/Kernel/BlkDev/USBStorageTest.HC";
     USBStorageWriteTest('D');
 
-Then reboot TempleOS, make sure the same USB drive is mounted again, and run:
+Then reboot or power-cycle the QEMU guest while leaving the test USB attached. After startup, run `DrvRep;`, confirm that the same test stick has mounted again, and run:
 
     USBStorageVerifyTest('D');
 
-Replace `D` with the actual drive letter. The second command verifies the file contents from the newly booted session. This test is not run by current CI because the downloadable image still uses the upstream prebuilt kernel.
+Replace `D` with the actual drive letter. The second command verifies the file contents from the newly booted session. This test is not run by current CI because the downloadable image still uses the upstream prebuilt kernel. A source-patch test or a QEMU boot smoke test is not proof of USB enumeration, sector writes, cache flushes, or persistence across reboot. Keep the feature marked experimental until this two-boot test passes against the rebuilt image.
 
 ## Apply and verify the source patch
 

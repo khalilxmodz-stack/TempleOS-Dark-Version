@@ -13,7 +13,7 @@ The earlier light-window issue happened because TempleOS has text/window default
 - Adam/WallPaper.HC: desktop status text uses a dark surface with cyan, yellow, orange and red accents.
 - Kernel/KTask.HC: the default task attribute is changed in the source archive for the next self-hosted kernel rebuild.
 
-The first four changes are patched into the current boot image. The Kernel/KTask.HC change remains source-level until TempleOS compiles a new kernel inside TempleOS itself. Applications that deliberately override their own colors or draw hard-coded RGB graphics can still look different. The low-level EdLite raw editor is not given syntax highlighting by this theme patch.
+The first four Dracula changes are patched into the current boot image. The new EdLite HolyC lexer/color renderer and kernel mouse filter are patched into the source archive and become active only after TempleOS compiles and boots the patched kernel. Applications that deliberately override their own colors or draw hard-coded RGB graphics can still look different.
 
 ## Download the bootable USB image
 
@@ -37,7 +37,8 @@ Important build constraint: TempleOS HolyC is compiled by the TempleOS compiler 
 
 - The sound folder is a drop-folder for future .wav tracks. The current boot image does not include a WAV playback engine.
 - A source-level UHCI USB Mass-Storage driver is included for supported direct-attached full-speed MSC/Bulk-Only devices. It is not active in the downloadable IMG until the self-hosted TempleOS kernel rebuild is completed. See docs/USB_STORAGE.md.
-- Mouse movement remains on the stock input path. Smoothing requires a kernel-side movement/interpolation change.
+- The source patch adds a kernel-side time-based low-pass mouse-position filter; it is not active in the prebuilt download until a patched kernel is rebuilt and booted.
+- EdLite source now includes HolyC token coloring for keywords, types, strings, characters, numbers, comments, preprocessor directives and operators.
 
 These limitations are tracked in docs/IMPLEMENTATION_STATUS.md.
 
