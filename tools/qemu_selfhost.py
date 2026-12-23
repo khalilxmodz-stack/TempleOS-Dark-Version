@@ -361,7 +361,7 @@ def main() -> int:
         """Drv('C');
 Cd("/");
 FileWrite("C:/BLDSTART.OK","B",1);
-if (!IsDir("/Tmp")) DirMk("/Tmp");
+DirMk("/Tmp");
 #include "C:/Misc/DoDistro.HC";
 FileWrite("C:/BLDDONE.OK","SELFHOST_BUILD_OK",17);
 """,
