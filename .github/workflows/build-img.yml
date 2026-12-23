@@ -47,7 +47,8 @@ jobs:
           repository=https://github.com/cia-foundation/TempleOS.git
           commit=c26482bb6ad3f80106d28504ec5db3c6a360732c
           local_patch=Dracula_UHCI_USB_MSC_EdLite_HolyC_Syntax_and_kernel_mouse_smoothing
-          kernel_image_status=prebuilt_kernel_USB_EdLite_mouse_patches_source_only
+          kernel_image_status=selfhosted_TempleOS_Cmp_Compiler_and_Kernel
+          qemu_validation=two_boot_USB_write_read_persistence
           EOF
           sha256sum dist/TempleOS-Source.tar.gz | tee dist/TempleOS-Source.tar.gz.sha256
 

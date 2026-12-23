@@ -77,15 +77,15 @@ def populate_build_disk(source: Path, disk: Path, build_script: Path) -> str:
     if not children:
         raise RuntimeError("TempleOS source tree is empty")
     run_checked(["mcopy", "-s", "-i", spec, *map(str, children), "::/"])
-    run_checked(["mcopy", "-i", spec, str(build_script), "::/BuildKernel.HC"])
+    run_checked(["mcopy", "-i", spec, str(build_script), "::/BUILDK.HC"])
     return spec
 
 
 def make_usb_test_disk(disk: Path, work: Path) -> str:
     spec = make_fat32_disk(disk, 256, "TOSUSBTEST")
-    marker = work / "TEMPLEOS.TEST"
+    marker = work / "TOS.MRK"
     marker.write_text("TEMPLEOS USB persistence test disk\n", encoding="ascii")
-    run_checked(["mcopy", "-i", spec, str(marker), "::/TEMPLEOS.TEST"])
+    run_checked(["mcopy", "-i", spec, str(marker), "::/TOS.MRK"])
     return spec
 
 
@@ -256,7 +256,7 @@ def run_selfhost_build(
         print("TEMPLEOS_STARTOS_HOOK_OK")
         wait_for_marker(
             build_spec, "BLDSTART.OK", "BUILD_STARTED",
-            process, min(timeout, 180), "BuildKernel.HC launch",
+            process, min(timeout, 180), "BUILDK.HC launch",
         )
         print("TEMPLEOS_BUILD_SCRIPT_STARTED")
         wait_for_marker(
@@ -356,7 +356,7 @@ def main() -> int:
     if not bootstrap.is_file():
         raise RuntimeError(f"Bootstrap image is missing: {bootstrap}")
 
-    build_script = work / "BuildKernel.HC"
+    build_script = work / "BUILDK.HC"
     build_script.write_text(
         """Drv('C');
 Cd("/");

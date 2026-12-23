@@ -161,6 +161,8 @@ def patch_theme_source_file(path: str, source: bytes) -> bytes:
     normalized = str(path).replace("\\", "/").casefold()
     if normalized.endswith(".z"):
         normalized = normalized[:-2]
+    if normalized.rsplit("/", 1)[-1] in ("grpalette.hc", "grpalette.hc.z"):
+        return theme_source(source)
     if normalized.rsplit("/", 1)[-1] == "homesys.hc":
         return patch_home_system(source)
     if normalized.endswith("adam/doldoc/docnew.hc"):

@@ -76,6 +76,19 @@ class DraculaPaletteTests(unittest.TestCase):
         self.assertTrue(updated.endswith("after\n"))
 
 
+    def test_grpalette_source_uses_dracula_values(self):
+        values = ["0x000000000000"] * 16
+        source = (
+            "public CBGR48 gr_palette_std[COLORS_NUM]={"
+            + ",".join(values)
+            + "};"
+        ).encode("latin1")
+        first = patch_theme_source_file("Adam/Gr/GrPalette.HC", source)
+        second = patch_theme_source_file("Adam/Gr/GrPalette.HC", first)
+        self.assertEqual(first, second)
+        for expected in DARK_PALETTE_OVERRIDES.values():
+            self.assertIn(expected.encode("ascii"), first)
+
 class DraculaRuntimeSourceTests(unittest.TestCase):
     HOME_SYS = (
         "U0 UserStartUp()\n{//user task\n"

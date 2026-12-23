@@ -15,9 +15,9 @@ TempleOS HolyC is compiled by the TempleOS compiler. GitHub Actions therefore do
 The workflow performs these steps:
 
 1. Check out the pinned source and apply the Dracula, UHCI USB MSC, EdLite lexer/color, and mouse-filter patches.
-2. Create a temporary MBR/FAT32 IDE disk. The patched source tree and BuildKernel.HC are copied into its root.
-3. Patch only the temporary bootstrap image's HomeSys.HC startup. It calls MountIDEAuto and runs C:/BuildKernel.HC only when that file exists on the build disk. The ordinary rebuilt ISO does not contain this bootstrap hook.
-4. Boot the USB RAM-disk bootstrap image in QEMU, with the FAT32 source disk attached as an IDE hard drive. BuildKernel.HC selects C:, creates C:/Tmp, and includes the upstream C:/Misc/DoDistro.HC.
+2. Create a temporary MBR/FAT32 IDE disk. The patched source tree and BUILDK.HC are copied into its root.
+3. Patch only the temporary bootstrap image's StartOS.HC startup. It calls MountIDEAuto and runs C:/BUILDK.HC only when that file exists on the build disk. The ordinary rebuilt ISO does not contain this bootstrap hook.
+4. Boot the USB RAM-disk bootstrap image in QEMU, with the FAT32 source disk attached as an IDE hard drive. BUILDK.HC selects C:, creates C:/Tmp, and includes the upstream C:/Misc/DoDistro.HC.
 5. DoDistro.HC calls BootDVDIns, which invokes the in-guest TempleOS Cmp() compiler on /Compiler/Compiler and /Kernel/Kernel. It stages the newly compiled Kernel.BIN.Z into the distro boot directory and creates C:/Tmp/MyDistro.ISO.C through RedSeaISO().
 6. After QEMU exits, the host extracts that ISO from the FAT32 build disk and checks its ISO-9660 primary volume descriptor and size.
 
@@ -25,7 +25,7 @@ The bootstrap image is an execution harness only. The published TempleOS-Dark-Re
 
 ## Separate USB persistence test
 
-The workflow creates a second, freshly formatted MBR/FAT32 disk and attaches it to the rebuilt ISO under a PIIX3 UHCI controller. It places a unique TEMPLEOS.TEST marker on this disk. The rebuilt kernel must enumerate the USB mass-storage device and mount its FAT32 partition.
+The workflow creates a second, freshly formatted MBR/FAT32 disk and attaches it to the rebuilt ISO under a PIIX3 UHCI controller. It places a unique TOS.MRK marker on this disk. The rebuilt kernel must enumerate the USB mass-storage device and mount its FAT32 partition.
 
 HomeSys.HC includes USBStorageTest.HC. On startup, USBStorageAutoBootTest() searches only mounted USB MSC drives for the marker. It then:
 

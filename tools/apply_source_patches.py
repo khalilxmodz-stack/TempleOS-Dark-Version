@@ -49,6 +49,7 @@ def apply_source_patches(source: Path, driver: str, persistence_test: str | None
     # archive and the next self-hosted build use the same Dracula defaults.
     theme_paths = (
         "HomeSys.HC",
+        "Adam/Gr/GrPalette.HC",
         "Adam/DolDoc/DocNew.HC",
         "Adam/WallPaper.HC",
         "Adam/Menu.HC",

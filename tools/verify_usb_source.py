@@ -26,7 +26,7 @@ REQUIRED = {
     "Kernel/BlkDev/DskBlk.HC": ("USBMSDRead", "USBMSDWrite"),
     "Kernel/BlkDev/USBStorageTest.HC": (
         "USBStorageWriteTest", "USBStorageVerifyTest", "USBStorageAutoBootTest",
-        "TEMPLEOS.TEST", "USB_WRITE_READ_OK", "USB_PERSISTENCE_OK",
+        "TOS.MRK", "USB_WRITE_READ_OK", "USB_PERSISTENCE_OK",
         "FileWrite", "FileRead", "MemCmp",
     ),
     "HomeSys.HC": ('#include "/Kernel/BlkDev/USBStorageTest.HC"', "USBStorageAutoBootTest;"),

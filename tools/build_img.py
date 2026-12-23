@@ -197,8 +197,8 @@ def patch_embedded_theme_source(
                 marker + "\n"
                 "MountIDEAuto;\n"
                 "FileWrite(\"C:/HOMESTRT.OK\",\"HOME_START_OK\",13);\n"
-                "if (FileFind(\"C:/BuildKernel.HC\",NULL,FUF_JUST_FILES))\n"
-                "  ExeFile(\"C:/BuildKernel.HC\");\n"
+                "if (FileFind(\"C:/BUILDK.HC\",NULL,FUF_JUST_FILES))\n"
+                "  ExeFile(\"C:/BUILDK.HC\");\n"
                 + anchor,
                 1,
             )
@@ -594,7 +594,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True, help="Output raw .img path")
     parser.add_argument(
         "--selfhost-bootstrap", action="store_true",
-        help="Auto-mount C: and run C:/BuildKernel.HC when present",
+        help="Auto-mount C: and run C:/BUILDK.HC when present",
     )
     args = parser.parse_args()
     if args.output.suffix.lower() != ".img":

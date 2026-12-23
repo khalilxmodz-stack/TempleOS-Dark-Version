@@ -34,7 +34,7 @@ FileWrite() returns a cluster identifier/success value, not a byte count. The te
 
 ## Automated QEMU persistence proof
 
-GitHub Actions creates a separate FAT32 USB test disk with a unique TEMPLEOS.TEST marker and attaches it to QEMU's PIIX3 UHCI controller while booting the rebuilt ISO.
+GitHub Actions creates a separate FAT32 USB test disk with a unique TOS.MRK marker and attaches it to QEMU's PIIX3 UHCI controller while booting the rebuilt ISO.
 
 On the first boot, USBStorageAutoBootTest() writes USBTEST.TXT, reads it back, and stores USB_WRITE_READ_OK in USBTEST.RES. The runner resets QEMU without detaching the USB disk. On the second boot, the startup test must read the same payload and replace the status with USB_PERSISTENCE_OK.
 

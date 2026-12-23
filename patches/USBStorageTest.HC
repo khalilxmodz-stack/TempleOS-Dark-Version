@@ -41,7 +41,7 @@ public U0 USBStorageVerifyTest(U8 drv_let='D')
   Free(filename);
 }
 
-// The QEMU harness creates TEMPLEOS.TEST on its dedicated USB disk.
+// The QEMU harness creates TOS.MRK on its dedicated USB disk.
 // First boot writes and verifies USBTEST.TXT, then writes USB_WRITE_READ_OK.
 // After the harness resets the VM, this function verifies the original file
 // and replaces the result with USB_PERSISTENCE_OK (or USB_PERSISTENCE_FAIL).
@@ -62,7 +62,7 @@ public U0 USBStorageAutoBootTest()
   for (i='C';i<='L';i++) {
     if (dv=Let2Drv(i,FALSE)) {
       if (dv->bd && dv->bd->flags&BDF_USB_MSC) {
-        marker=MStrPrint("%C:/TEMPLEOS.TEST",i);
+        marker=MStrPrint("%C:/TOS.MRK",i);
         if (FileFind(marker,&de,FUF_JUST_FILES)) {
           Free(de.full_name);
           drv_let=i;
