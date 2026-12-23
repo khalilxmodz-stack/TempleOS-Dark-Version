@@ -9,10 +9,10 @@ public U0 USBStorageWriteTest(U8 drv_let='D')
   I64 size=0;
 
   // FileWrite returns the first allocated cluster, not a byte count.
-  if (FileWrite(filename,payload,sizeof(payload))) {
+  if (FileWrite(filename,payload,sizeof(payload)-1)) {
     readback=FileRead(filename,&size);
-    if (readback && size==sizeof(payload) &&
-          !MemCmp(readback,payload,sizeof(payload)))
+    if (readback && size==sizeof(payload)-1 &&
+          !MemCmp(readback,payload,sizeof(payload)-1))
       "USB file write/read test passed on %C:.\n",drv_let;
     else
       PrintErr("USB file read-back check failed on %C:.\n",drv_let);
@@ -32,8 +32,8 @@ public U0 USBStorageVerifyTest(U8 drv_let='D')
   I64 size=0;
 
   readback=FileRead(filename,&size);
-  if (readback && size==sizeof(expected) &&
-        !MemCmp(readback,expected,sizeof(expected)))
+  if (readback && size==sizeof(expected)-1 &&
+        !MemCmp(readback,expected,sizeof(expected)-1))
     "USB persistence verified after reboot on %C:.\n",drv_let;
   else
     PrintErr("USB persistence verification failed on %C:.\n",drv_let);
@@ -88,8 +88,8 @@ public U0 USBStorageAutoBootTest()
       Free(old_result);
       old_result=NULL;
       readback=FileRead(filename,&size);
-      if (readback && size==sizeof(payload) &&
-            !MemCmp(readback,payload,sizeof(payload)))
+      if (readback && size==sizeof(payload)-1 &&
+            !MemCmp(readback,payload,sizeof(payload)-1))
         status=persist_ok;
       else
         status=persist_fail;
@@ -99,10 +99,10 @@ public U0 USBStorageAutoBootTest()
         "USB_QEMU_RESULT:%s",status;
     }
   } else {
-    if (FileWrite(filename,payload,sizeof(payload))) {
+    if (FileWrite(filename,payload,sizeof(payload)-1)) {
       readback=FileRead(filename,&size);
-      if (readback && size==sizeof(payload) &&
-            !MemCmp(readback,payload,sizeof(payload)))
+      if (readback && size==sizeof(payload)-1 &&
+            !MemCmp(readback,payload,sizeof(payload)-1))
         status=first_ok;
       else
         status=write_fail;

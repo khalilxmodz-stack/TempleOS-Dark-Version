@@ -22,7 +22,7 @@ permissions:
 jobs:
   build-img:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -60,7 +60,7 @@ jobs:
       - name: Install QEMU and validation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 dosfstools mtools parted
 
       - name: Download vanilla TempleOS USB boot image
         run: |
@@ -70,31 +70,43 @@ jobs:
             --output TempleOS_USB_Base.img
           test "$(stat -c%s TempleOS_USB_Base.img)" -eq 352321536
 
-      - name: Apply Dark Edition palette and create raw IMG
+      - name: Create self-hosted build bootstrap image
         run: |
           python3 tools/build_img.py \
             --base TempleOS_USB_Base.img \
-            --output TempleOS-Dark.img
-          file TempleOS-Dark.img
-          sha256sum TempleOS-Dark.img
+            --output TempleOS-SelfHost-Builder.img \
+            --selfhost-bootstrap
+          sha256sum TempleOS-SelfHost-Builder.img
 
-      - name: Smoke-test USB boot in QEMU
+      - name: Compile TempleOS Compiler and Kernel inside QEMU, then verify USB persistence
         run: |
-          timeout --signal=TERM --kill-after=10s 180s python3 tools/qemu_smoke.py \
-            --image TempleOS-Dark.img \
-            --seconds 45 \
-            --screenshot TempleOS-Dark-QEMU.ppm
+          timeout --signal=TERM --kill-after=15s 3300s python3 tools/qemu_selfhost.py \
+            --bootstrap-image TempleOS-SelfHost-Builder.img \
+            --source-tree upstream/TempleOS \
+            --output-iso dist/TempleOS-Dark-Rebuilt.iso \
+            --workdir dist/selfhost \
+            --build-timeout 1500 \
+            --usb-timeout 240
+          file dist/TempleOS-Dark-Rebuilt.iso
+          sha256sum dist/TempleOS-Dark-Rebuilt.iso
+          cat dist/selfhost/SelfHost-USB-Persistence-Report.txt
 
-      - name: Publish IMG and QEMU screenshot
+      - name: Publish the self-hosted ISO and runtime proof
         uses: actions/upload-artifact@v4
         with:
-          name: TempleOS-Dark-Edition-IMG
+          name: TempleOS-Dark-SelfHosted-ISO
           path: |
-            TempleOS-Dark.img
-            TempleOS-Dark-QEMU.ppm
+            dist/TempleOS-Dark-Rebuilt.iso
             dist/TempleOS-Source.tar.gz
             dist/TempleOS-Source-Provenance.txt
             dist/TempleOS-Source.tar.gz.sha256
+            dist/selfhost/selfhost-build.ppm
+            dist/selfhost/selfhost-build.log
+            dist/selfhost/usb-persistence.log
+            dist/selfhost/usb-persistence.ppm
+            dist/selfhost/USBTEST.RES
+            dist/selfhost/USBTEST.TXT
+            dist/selfhost/SelfHost-USB-Persistence-Report.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
