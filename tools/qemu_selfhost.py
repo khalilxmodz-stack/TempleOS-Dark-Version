@@ -217,6 +217,18 @@ def qemu_common() -> list[str]:
     ]
 
 
+
+def save_build_diagnostics(build_spec: str, work: Path, error: BaseException) -> None:
+    markers = ("HOMESTRT.OK", "BLDSTART.OK", "BLDDONE.OK")
+    lines = [f"error={type(error).__name__}: {error}"]
+    for name in markers:
+        value = mtype(build_spec, name)
+        lines.append(f"{name}={value.strip() if value is not None else '<missing>'}")
+    (work / "selfhost-diagnostics.txt").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+
+
 def run_selfhost_build(
     bootstrap: Path, build_disk: Path, build_spec: str,
     output_iso: Path, screenshot: Path, log_path: Path,
@@ -238,12 +250,23 @@ def run_selfhost_build(
         time.sleep(1)
         monitor_command(monitor, "sendkey ret", 0.4)
         wait_for_marker(
-            build_spec, "SELFHOST.BUILD.OK", "SELFHOST_BUILD_OK",
+            build_spec, "HOMESTRT.OK", "HOME_START_OK",
+            process, min(timeout, 180), "StartOS hook and IDE mount",
+        )
+        print("TEMPLEOS_STARTOS_HOOK_OK")
+        wait_for_marker(
+            build_spec, "BLDSTART.OK", "BUILD_STARTED",
+            process, min(timeout, 180), "BuildKernel.HC launch",
+        )
+        print("TEMPLEOS_BUILD_SCRIPT_STARTED")
+        wait_for_marker(
+            build_spec, "BLDDONE.OK", "SELFHOST_BUILD_OK",
             process, timeout, "in-guest HolyC Compiler/Kernel build",
         )
         qemu_screenshot(monitor, screenshot)
         print("TEMPLEOS_SELFHOST_BUILD_OK")
-    except Exception:
+    except Exception as exc:
+        save_build_diagnostics(build_spec, work, exc)
         try:
             qemu_screenshot(monitor, screenshot)
         except Exception:
@@ -337,14 +360,16 @@ def main() -> int:
     build_script.write_text(
         """Drv('C');
 Cd("/");
+U8 started[]="BUILD_STARTED";
+if (!FileWrite("C:/BLDSTART.OK",started,sizeof(started)-1)) throw('BuildStart');
 if (!IsDir("/Tmp")) DirMk("/Tmp");
 #include "C:/Misc/DoDistro.HC";
 CDirEntry de;
 U8 status[]="SELFHOST_BUILD_OK";
-if (!FileFind("/Tmp/MyDistro.ISO.C",&de,FUF_JUST_FILES)) throw('Build');
+if (!FileFind("C:/Tmp/MyDistro.ISO.C",&de,FUF_JUST_FILES)) throw('Build');
 if (de.size<0x100000) throw('Build');
 Free(de.full_name);
-if (!FileWrite("/SELFHOST.BUILD.OK",status,sizeof(status)-1)) throw('File');
+if (!FileWrite("C:/BLDDONE.OK",status,sizeof(status)-1)) throw('File');
 """,
         encoding="ascii",
     )

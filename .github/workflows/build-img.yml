@@ -91,6 +91,19 @@ jobs:
           sha256sum dist/TempleOS-Dark-Rebuilt.iso
           cat dist/selfhost/SelfHost-USB-Persistence-Report.txt
 
+      - name: Upload self-hosted QEMU diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TempleOS-SelfHost-Diagnostics
+          path: |
+            dist/selfhost/selfhost-build.ppm
+            dist/selfhost/selfhost-build.log
+            dist/selfhost/selfhost-diagnostics.txt
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
+
       - name: Publish the self-hosted ISO and runtime proof
         uses: actions/upload-artifact@v4
         with:

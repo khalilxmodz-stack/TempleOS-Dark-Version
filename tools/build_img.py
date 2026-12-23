@@ -182,18 +182,21 @@ def patch_embedded_theme_source(
     compressed = path.casefold().endswith(".z")
     source = arc_expand(stored) if compressed else stored
     modified_source = patch_theme_source_file(path, source)
-    if selfhost_bootstrap and wanted_path.casefold() == "homesys.hc":
+    if selfhost_bootstrap and wanted_path.casefold() == "startos.hc":
         text = modified_source.decode("latin1")
         marker = "// TEMPLEOS_SELFHOST_BOOTSTRAP"
         if marker not in text:
-            if text.count("StartUpTasks;") != 1:
-                raise ValueError("Could not identify the HomeSys startup hook exactly once")
+            anchor = '#include "~/MakeHome"'
+            if text.count(anchor) != 1:
+                raise ValueError("Could not identify StartOS MakeHome include exactly once")
             text = text.replace(
-                "StartUpTasks;",
-                "StartUpTasks;\n" + marker + "\n"
+                anchor,
+                marker + "\n"
                 "MountIDEAuto;\n"
+                "FileWrite(\"C:/HOMESTRT.OK\",\"HOME_START_OK\",13);\n"
                 "if (FileFind(\"C:/BuildKernel.HC\",NULL,FUF_JUST_FILES))\n"
-                "  ExeFile(\"C:/BuildKernel.HC\");",
+                "  ExeFile(\"C:/BuildKernel.HC\");\n"
+                + anchor,
                 1,
             )
         modified_source = text.encode("latin1")
@@ -550,8 +553,12 @@ def patch_usb_image(
         "Kernel/KTask.HC",
     ):
         theme_source_reports.append(
+            patch_embedded_theme_source(inner_iso, inner_base, inner_root, source_path)
+        )
+    if selfhost_bootstrap:
+        theme_source_reports.append(
             patch_embedded_theme_source(
-                inner_iso, inner_base, inner_root, source_path, selfhost_bootstrap
+                inner_iso, inner_base, inner_root, "StartOS.HC", True
             )
         )
 
