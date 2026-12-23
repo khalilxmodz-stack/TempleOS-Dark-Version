@@ -1,57 +1,43 @@
 # USB mass-storage driver
 
-## Current milestone
+## Current implementation
 
-The repository now carries a source-level UHCI 1.1 + USB Mass-Storage Class Bulk-Only Transport driver. The patcher wires it into TempleOS block I/O and the patched source is included in the source artifact.
+The source patch adds a UHCI 1.1 controller path and USB Mass Storage Class Bulk-Only Transport driver. It discovers directly attached full-speed MSC devices, uses SCSI transparent commands, and dispatches block reads/writes through TempleOS's existing FAT32/RedSea file-system code.
 
-**This driver is not yet active in the downloadable TempleOS-Dark.img.** The current image pipeline changes the palette inside a prebuilt kernel; it does not compile HolyC. In that image, session writes still go to the RAM disk and are not persistent.
+The driver is wired into the kernel source and is included in the kernel built by the self-hosted QEMU workflow. It is not enough for a source-marker test to pass: the artifact is gated on real QEMU storage I/O and a second-boot read.
 
-## Implemented in the source patch
+## Supported device boundary
 
-- PCI class scan for UHCI controllers (0x0C0300) and two root ports per controller.
-- DMA frame list aligned to 4 KiB, queue head, transfer descriptors, and control/bulk transfers. The DMA allocator reserves 64 TempleOS pages (512 bytes each) while retaining the CMemBlk allocation header.
-- USB device/configuration descriptor enumeration and endpoint selection.
-- MSC SCSI-transparent interface with Bulk-Only Transport CBW/CSW validation.
-- SCSI INQUIRY, READ CAPACITY(10), READ(10), WRITE(10), and SYNCHRONIZE CACHE(10).
-- Dispatch through TempleOS BlkRead / BlkWrite, preserving the existing RedSea/FAT32 filesystem code and ATA path.
-- A cache synchronization command after writes; failure is returned as a write error rather than reported as durable success.
+- UHCI 1.1 host controller.
+- Direct-attached full-speed USB MSC devices using Bulk-Only Transport and SCSI transparent commands.
+- 512-byte logical sectors and MBR partition tables.
+- READ CAPACITY(10), READ(10), WRITE(10), and SYNCHRONIZE CACHE(10).
+- Single transfers up to 4 KiB per SCSI command.
 
-## Initial support boundary
+Not currently supported: OHCI, EHCI, xHCI-only ports, USB hubs, USB Attached SCSI (UAS), GPT, 4Kn-only media, and safe hot removal. Do not unplug a mounted device.
 
-This first driver is intentionally narrow: UHCI 1.1 controllers; direct-attached full-speed USB MSC devices using Bulk-Only Transport and SCSI transparent commands; 512-byte logical sectors, READ CAPACITY(10), and MBR partition tables; transfers up to 4 KiB per SCSI command, including eight-byte full-speed bulk max-packet devices.
+## Manual use
 
-It does not support OHCI, EHCI, xHCI-only controllers, USB hubs, USB Attached SCSI (UAS), GPT, 4Kn-only media, or safe removal while mounted. High-speed-only USB ports will not be detected by this UHCI path. Use a single-partition MBR USB stick formatted with FAT32 or RedSea. Devices with unsupported partitions may be ignored, and do not unplug the stick while mounted.
-
-## Use after the patched kernel is built
-
-At boot, TempleOS scans UHCI root ports and attempts to mount supported USB disks. To rescan after plugging a device into an unused port, run:
+After booting a kernel built from this source, run:
 
     USBScan;
     DrvRep;
 
-Use the drive letter shown by `DrvRep` with normal file operations. For example, after replacing `D:` with the mounted USB drive letter, `FileWrite("D:/USBTEST.TXT",buffer,size);` writes through TempleOS's existing filesystem layer. Do not remove the device while it is mounted. This rescan path is not a substitute for safe hot-removal support.
-
-## File-level persistence check
-
-The source package installs `USBStorageTest.HC` under `::/Kernel/BlkDev/`. After the patched kernel is compiled and the USB disk has been mounted, run `DrvRep;` and identify the test stick's actual drive letter. Do not assume it is always `D:`. Load that file and run the write/read check using the reported letter:
+Use the actual USB drive letter reported by DrvRep. The normal file system API can then be used. For example, run the manual write/read check:
 
     #include "::/Kernel/BlkDev/USBStorageTest.HC";
     USBStorageWriteTest('D');
 
-Then reboot or power-cycle the QEMU guest while leaving the test USB attached. After startup, run `DrvRep;`, confirm that the same test stick has mounted again, and run:
+Replace D with the actual mounted USB drive letter. After rebooting with the same device attached, run USBStorageVerifyTest('D').
 
-    USBStorageVerifyTest('D');
+FileWrite() returns a cluster identifier/success value, not a byte count. The test therefore checks that the result is nonzero and validates the actual file size and contents through FileRead().
 
-Replace `D` with the actual drive letter. The second command verifies the file contents from the newly booted session. This test is not run by current CI because the downloadable image still uses the upstream prebuilt kernel. A source-patch test or a QEMU boot smoke test is not proof of USB enumeration, sector writes, cache flushes, or persistence across reboot. Keep the feature marked experimental until this two-boot test passes against the rebuilt image.
+## Automated QEMU persistence proof
 
-## Apply and verify the source patch
+GitHub Actions creates a separate FAT32 USB test disk with a unique TEMPLEOS.TEST marker and attaches it to QEMU's PIIX3 UHCI controller while booting the rebuilt ISO.
 
-    python3 tools/apply_source_patches.py --source upstream/TempleOS
-    python3 tools/verify_usb_source.py --source upstream/TempleOS
-    python3 -m unittest discover -s tests -v
+On the first boot, USBStorageAutoBootTest() writes USBTEST.TXT, reads it back, and stores USB_WRITE_READ_OK in USBTEST.RES. The runner resets QEMU without detaching the USB disk. On the second boot, the startup test must read the same payload and replace the status with USB_PERSISTENCE_OK.
 
-GitHub Actions runs these source checks and archives the patched TempleOS tree. Its existing QEMU smoke test still boots the previous prebuilt, palette-only image; it does not execute this driver yet.
+After QEMU exits, the runner independently reads USBTEST.RES and USBTEST.TXT from the disk image. The self-hosted ISO artifact is uploaded only when both the first-boot readback and the second-boot persistence check pass.
 
-## Required next build milestone
-
-The project must complete a self-hosted in-guest TempleOS kernel build, package the newly compiled kernel in a fresh USB image, then run QEMU tests that attach a separate writable USB disk, enumerate it, create and read back a file, power-cycle the VM, and verify that the file is still present. Only after those tests pass can the downloadable image be called USB-persistent.
+The raw USB test image, QEMU logs, and screenshots are kept in the workflow workspace for debugging; they are not treated as proof until the host-side checks succeed.

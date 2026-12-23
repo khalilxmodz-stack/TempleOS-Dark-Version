@@ -1,42 +1,31 @@
 # Implementation status
 
-The repository builds a customized TempleOS USB boot image from the upstream prebuilt RAM-disk image. The current pipeline patches the embedded palette and selected runtime HolyC source files, verifies the edits, and smoke-tests the resulting image in QEMU.
+## Kernel build pipeline
 
-## Completed in this revision
+The CI workflow now has a self-hosted TempleOS build path. GitHub Actions creates a temporary IDE/FAT32 source disk, boots the bootstrap image in QEMU, and runs the upstream Misc/DoDistro.HC recipe inside TempleOS. That recipe calls the native Cmp() compiler for the Compiler and Kernel projects, then packages a new RedSea ISO. The output artifact is the ISO extracted from that in-guest build, not the old palette-only bootstrap image.
 
-- Replaced the previous Visual Studio-inspired palette with a Dracula palette: charcoal background and readable purple, pink, cyan, green, orange, yellow and red accents.
-- Fixed the common light-window defaults that a palette-only edit cannot change:
-  - HomeSys.HC sets user and server terminal task text to light-on-dark.
-  - Adam/DolDoc/DocNew.HC makes new DolDoc windows and popups use dark text defaults.
-  - Adam/Menu.HC gives pull-down menus a dark surface and Dracula-purple accent.
-  - Adam/WallPaper.HC gives the desktop status overlay a dark surface with colored accents.
-- Updated the Kernel/KTask.HC source default for the next self-hosted TempleOS kernel rebuild.
-- Added automated palette-contrast and runtime-source patch tests.
+The workflow is configured to fail unless the new ISO has a valid ISO-9660 volume descriptor and QEMU can boot it.
 
-The first four source changes are patched into the current embedded ISO. The Kernel/KTask.HC default is only changed in source; it is not active in the prebuilt kernel in the downloadable image.
+## USB storage
 
-## Remaining kernel/runtime work
+The UHCI + MSC/Bulk-Only/SCSI driver is integrated into the kernel sources. The workflow attaches a separate MBR/FAT32 USB disk to the rebuilt ISO, performs a file write/read on first boot, resets the VM with the same disk attached, and verifies the same file after the second boot. The host independently checks the result file and payload after QEMU exits.
 
-### Persistent USB files — not active in the downloadable image
+Runtime activation is considered proven only when the GitHub Actions run records USB_PERSISTENCE_OK and completes successfully. Static tests alone do not count as USB validation.
 
-A source-level UHCI USB Mass Storage implementation is included, but the current image pipeline does not compile HolyC. It therefore does not activate the driver in the prebuilt kernel. The live session still runs from a RAM disk, and files written during a session are not guaranteed to survive reboot.
+## EdLite syntax coloring
 
-### EdLite HolyC syntax highlighting — source patch added
+EdLite has a HolyC lexer for keywords, built-in types, strings, character literals, numbers, comments, preprocessor directives, and operators. The editor enables RWF_COLOR only while active and restores the prior text attributes and raw flags on exit. RawPutChar uses the task text attribute in text mode and writes the foreground color through the VGA planes in graphics mode.
 
-EdLite now has a lightweight HolyC lexer for keywords, built-in scalar types, string and character literals, numbers, line/block comments, preprocessor directives and operators. The editor opts into colored raw output only while it is open and restores the previous text attribute and raw flags on exit. RawPutChar uses the task text attribute in text mode and writes foreground bits through the VGA color planes in graphics mode.
+The self-hosted build compiles these changes into the rebuilt kernel. A separate pixel-level/editor-interaction test is still outstanding.
 
-### Kernel mouse smoothing — source patch added
+## Kernel mouse smoothing
 
-The kernel mouse state keeps the raw target position separate from the filtered cursor position. A time-based low-pass filter advances the visible pointer each window-manager frame. Button transitions remain immediate, and pointer position snaps to the target when a button is pressed so clicks do not land at a lagging cursor location.
+The kernel mouse state keeps a target position separately from the filtered cursor position. A time-based low-pass filter advances the visible pointer each window-manager frame. Button transitions remain immediate, and the pointer snaps to the target on a button press. The changes are compiled into the same self-hosted kernel; smoothness still needs interactive mouse-motion testing beyond boot smoke.
 
-### Runtime activation status
+## WAV/PCM playback
 
-The EdLite, RawPutChar and mouse changes are patched into the archived source tree. The current CI still packages the upstream prebuilt kernel, so these changes are not active in TempleOS-Dark.img until an in-guest self-hosted kernel rebuild is completed and booted.
+The current runtime does not include a WAV/PCM file player. This remains separate work.
 
-### WAV music playback
+## Honest validation rule
 
-The stock sound code provides note/music playback and sound-file generation, but the current runtime does not include a WAV/PCM file player.
-
-## Validation
-
-CI patches the embedded ISO source files, verifies that the patched files can be found and decoded after writing, checks Dracula palette contrast, applies and verifies the USB source patch, runs unit tests, rebuilds the raw .img from the upstream prebuilt kernel, and boots the result under QEMU. The QEMU smoke test confirms bootability; it does not compile or execute the new USB driver.
+Do not mark the new kernel or USB persistence as runtime-verified unless the latest self-hosted QEMU workflow passes and its artifacts include the rebuilt ISO, both QEMU screenshots/logs, and the post-reboot USB result.

@@ -67,6 +67,7 @@ class RuntimePatchTests(unittest.TestCase):
                 "U0 MsSet(I64 x)\n{\n}\n"
             ),
             "Adam/Win.HC": "  } else\n    ms.speed*=0.95;\n  if (gr.scrn_zoom!=1) {\n",
+            "HomeSys.HC": "StartUpTasks;\n",
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

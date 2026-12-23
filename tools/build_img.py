@@ -141,7 +141,8 @@ def find_single_file(data: bytes, wanted: str):
 
 
 def patch_embedded_theme_source(
-    inner_iso: bytearray, base_sector: int, root_cluster: int, wanted_path: str
+    inner_iso: bytearray, base_sector: int, root_cluster: int, wanted_path: str,
+    selfhost_bootstrap: bool = False,
 ) -> dict:
     """Patch a HolyC runtime source file while respecting its RedSea allocation."""
     entries = list(redsea_walk(inner_iso, root_cluster, base_sector=base_sector))
@@ -181,6 +182,21 @@ def patch_embedded_theme_source(
     compressed = path.casefold().endswith(".z")
     source = arc_expand(stored) if compressed else stored
     modified_source = patch_theme_source_file(path, source)
+    if selfhost_bootstrap and wanted_path.casefold() == "homesys.hc":
+        text = modified_source.decode("latin1")
+        marker = "// TEMPLEOS_SELFHOST_BOOTSTRAP"
+        if marker not in text:
+            if text.count("StartUpTasks;") != 1:
+                raise ValueError("Could not identify the HomeSys startup hook exactly once")
+            text = text.replace(
+                "StartUpTasks;",
+                "StartUpTasks;\n" + marker + "\n"
+                "MountIDEAuto;\n"
+                "if (FileFind(\"C:/BuildKernel.HC\",NULL,FUF_JUST_FILES))\n"
+                "  ExeFile(\"C:/BuildKernel.HC\");",
+                1,
+            )
+        modified_source = text.encode("latin1")
     if modified_source == source:
         return {
             "path": path,
@@ -428,7 +444,9 @@ def arc_compress(source: bytes) -> bytes:
     return archive
 
 
-def patch_usb_image(base_path: Path, output_path: Path) -> dict:
+def patch_usb_image(
+    base_path: Path, output_path: Path, selfhost_bootstrap: bool = False
+) -> dict:
     image = bytearray(base_path.read_bytes())
     original_size = len(image)
     outer_base, outer_root = redsea_layout(image)
@@ -532,7 +550,9 @@ def patch_usb_image(base_path: Path, output_path: Path) -> dict:
         "Kernel/KTask.HC",
     ):
         theme_source_reports.append(
-            patch_embedded_theme_source(inner_iso, inner_base, inner_root, source_path)
+            patch_embedded_theme_source(
+                inner_iso, inner_base, inner_root, source_path, selfhost_bootstrap
+            )
         )
 
     # Replace only the original ISO payload; loader markers and outer image stay intact.
@@ -562,10 +582,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", type=Path, required=True, help="Vanilla TempleOS_USB.img")
     parser.add_argument("--output", type=Path, required=True, help="Output raw .img path")
+    parser.add_argument(
+        "--selfhost-bootstrap", action="store_true",
+        help="Auto-mount C: and run C:/BuildKernel.HC when present",
+    )
     args = parser.parse_args()
     if args.output.suffix.lower() != ".img":
         parser.error("Output must have the .img extension")
-    report = patch_usb_image(args.base, args.output)
+    report = patch_usb_image(args.base, args.output, args.selfhost_bootstrap)
     for key, value in report.items():
         print(f"{key}: {value}")
     print("BUILD_IMAGE_OK")

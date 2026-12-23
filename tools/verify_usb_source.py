@@ -17,11 +17,19 @@ REQUIRED = {
         "MemPagAlloc(64)", "USB_MSD_MAX_TD                 520",
         "public U0 USBScan()",
     ),
-    "Kernel/KernelA.HH": ("BDF_USB_MSC", "BDf_USB_MSC"),
+    "Kernel/KernelA.HH": (
+        "BDF_USB_MSC", "BDf_USB_MSC", "RWF_COLOR",
+        "smooth_x,smooth_y", "smooth_timestamp",
+    ),
     "Kernel/BlkDev/MakeBlkDev.HC": ('#include "USBMassStorage"'),
     "Kernel/BlkDev/DskBlkDev.HC": ("USBMSDDeviceReady", "USBMSDDetach"),
     "Kernel/BlkDev/DskBlk.HC": ("USBMSDRead", "USBMSDWrite"),
-    "Kernel/BlkDev/USBStorageTest.HC": ("USBStorageWriteTest", "USBStorageVerifyTest", "FileWrite", "FileRead", "MemCmp"),
+    "Kernel/BlkDev/USBStorageTest.HC": (
+        "USBStorageWriteTest", "USBStorageVerifyTest", "USBStorageAutoBootTest",
+        "TEMPLEOS.TEST", "USB_WRITE_READ_OK", "USB_PERSISTENCE_OK",
+        "FileWrite", "FileRead", "MemCmp",
+    ),
+    "HomeSys.HC": ('#include "/Kernel/BlkDev/USBStorageTest.HC"', "USBStorageAutoBootTest;"),
     "Kernel/BlkDev/DskAddDev.HC": ("USBMassStorageInit", "BDF_USB_MSC"),
     "Kernel/EdLiteSyntax.HC": (
         "EdLiteLexStateUpdate", "EdLiteRenderLine",
@@ -30,7 +38,6 @@ REQUIRED = {
     "Kernel/EdLite.HC": ('#include "EdLiteSyntax"', "RWF_COLOR", "EdLiteRenderLine"),
     "Kernel/Display.HC": ("text.raw_flags&RWF_COLOR", "Fs->text_attr"),
     "Kernel/SerialDev/Mouse.HC": ("MsSmoothUpdate", "ms.target.x", "alpha=dt*18.0"),
-    "Kernel/KernelA.HH": ("RWF_COLOR", "smooth_x,smooth_y", "smooth_timestamp"),
     "Adam/Win.HC": ("MsSmoothUpdate;",),
 }
 

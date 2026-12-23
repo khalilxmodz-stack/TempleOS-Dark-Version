@@ -292,8 +292,22 @@ def patch_win(source: str) -> str:
     )
 
 
+
+def patch_home_sys(source: str) -> str:
+    include = '#include "/Kernel/BlkDev/USBStorageTest.HC"\n'
+    if include not in source:
+        source = include + source
+    return replace_once(
+        source,
+        "StartUpTasks;\n",
+        "StartUpTasks;\nUSBStorageAutoBootTest;\n",
+        "HomeSys USB persistence test hook",
+    )
+
+
 def apply_runtime_patches(source: Path, syntax_source: str) -> None:
     targets = {
+        "HomeSys.HC": patch_home_sys,
         "Kernel/KernelA.HH": patch_kernel_header,
         "Kernel/Display.HC": patch_display,
         "Kernel/EdLite.HC": patch_edlite,

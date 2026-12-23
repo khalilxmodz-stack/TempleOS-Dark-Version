@@ -1,52 +1,50 @@
-# Building from the TempleOS source
+# Building the patched TempleOS kernel inside TempleOS
 
-## Pinned source
+## Pinned source and compiler
 
-This repository tracks the upstream source as a Git submodule:
+The project pins the upstream TempleOS source at:
 
 - Repository: https://github.com/cia-foundation/TempleOS
-- Branch snapshot: `archive`
-- Pinned commit: `c26482bb6ad3f80106d28504ec5db3c6a360732c`
-- Local path: `upstream/TempleOS/`
+- Commit: c26482bb6ad3f80106d28504ec5db3c6a360732c
+- Project patching: tools/apply_source_patches.py
 
-The pin includes the HolyC compiler sources, kernel sources, device/file-system code, editor, sound subsystem, mouse implementation, graphics palette, and the upstream distribution scripts.
+TempleOS HolyC is compiled by the TempleOS compiler. GitHub Actions therefore does not pretend to compile the kernel with GCC or Clang. It boots an unmodified TempleOS bootstrap image in QEMU and runs the native build recipe inside the guest.
 
-## Why the build is self-hosted
+## Automated self-hosted build
 
-The upstream `ReadMe.TXT` explicitly states that TempleOS source uses HolyC and assembly, is compiled by the TempleOS compiler, and cannot be compiled outside TempleOS. A normal Ubuntu/GitHub Actions runner cannot honestly claim to compile the HolyC kernel with GCC or Clang.
+The workflow performs these steps:
 
-The native build definitions are:
+1. Check out the pinned source and apply the Dracula, UHCI USB MSC, EdLite lexer/color, and mouse-filter patches.
+2. Create a temporary MBR/FAT32 IDE disk. The patched source tree and BuildKernel.HC are copied into its root.
+3. Patch only the temporary bootstrap image's HomeSys.HC startup. It calls MountIDEAuto and runs C:/BuildKernel.HC only when that file exists on the build disk. The ordinary rebuilt ISO does not contain this bootstrap hook.
+4. Boot the USB RAM-disk bootstrap image in QEMU, with the FAT32 source disk attached as an IDE hard drive. BuildKernel.HC selects C:, creates C:/Tmp, and includes the upstream C:/Misc/DoDistro.HC.
+5. DoDistro.HC calls BootDVDIns, which invokes the in-guest TempleOS Cmp() compiler on /Compiler/Compiler and /Kernel/Kernel. It stages the newly compiled Kernel.BIN.Z into the distro boot directory and creates C:/Tmp/MyDistro.ISO.C through RedSeaISO().
+6. After QEMU exits, the host extracts that ISO from the FAT32 build disk and checks its ISO-9660 primary volume descriptor and size.
 
-- `upstream/TempleOS/Compiler/Compiler.PRJ`
-- `upstream/TempleOS/Kernel/Kernel.PRJ`
+The bootstrap image is an execution harness only. The published TempleOS-Dark-Rebuilt.iso is extracted from the image built by the in-guest TempleOS compiler/distribution recipe.
 
-The upstream installer `Adam/Opt/Boot/BootDVDIns.HC` calls TempleOS `Cmp()` on both `/Compiler/Compiler` and `/Kernel/Kernel`. The upstream distribution recipe is `Misc/DoDistro.HC`; it rebuilds the DVD boot kernel, copies the system source/runtime tree and produces a RedSea ISO via `RedSeaISO()`.
+## Separate USB persistence test
 
-## Self-host build path
+The workflow creates a second, freshly formatted MBR/FAT32 disk and attaches it to the rebuilt ISO under a PIIX3 UHCI controller. It places a unique TEMPLEOS.TEST marker on this disk. The rebuilt kernel must enumerate the USB mass-storage device and mount its FAT32 partition.
 
-1. Boot the TempleOS bootstrap image in a 64-bit QEMU machine with at least 512 MiB RAM. The current smoke test uses 2 GiB and 4 vCPUs.
-2. Ensure TempleOS has a writable destination drive mounted and selected. The upstream `MakeMyISO()` routine refuses to proceed when `DrvIsWritable` is false.
-3. Apply the project's HolyC patches to the mounted TempleOS source tree. CI uses tools/apply_source_patches.py --source upstream/TempleOS to apply Dracula defaults, the UHCI USB MSC/Bulk-Only/SCSI driver, the EdLite HolyC lexer/color renderer, and the kernel mouse filter to the pinned source snapshot; apply the same patches to the writable in-guest source tree before compiling.
-4. Run the upstream distribution recipe from within TempleOS:
+HomeSys.HC includes USBStorageTest.HC. On startup, USBStorageAutoBootTest() searches only mounted USB MSC drives for the marker. It then:
 
-   ```holyc
-   #include "::/Misc/DoDistro.HC";
-   ```
+- On the first boot, writes USBTEST.TXT, reads it back byte-for-byte, and writes USB_WRITE_READ_OK to USBTEST.RES.
+- The QEMU harness resets the same VM while keeping the same USB disk attached.
+- On the next boot, the startup test reads the original USBTEST.TXT again and changes USBTEST.RES to USB_PERSISTENCE_OK only if the exact payload survived.
 
-   The upstream script invokes `BootDVDIns`, which compiles the compiler and kernel with TempleOS `Cmp()`, stages the boot kernel and creates `/Tmp/MyDistro.ISO.C` with `RedSeaISO()`.
+The host then closes QEMU and independently reads both files from the USB disk with mtype. The workflow fails if the first write/read marker, the second-boot persistence marker, or the exact payload is missing. A QEMU screenshot and logs for both phases are retained as artifacts.
 
-5. Validate the resulting ISO in QEMU before converting/repackaging it as a raw USB `.img`.
+## Pass criteria and limits
 
-Do not run the installer against a drive containing data you need: the boot/install utilities can write boot sectors and filesystems. The repository's current CI does not yet automate this interactive in-guest stage.
+A successful workflow run must show all of the following:
 
-## What CI does now
+- TEMPLEOS_SELFHOST_BUILD_OK
+- TEMPLEOS_REBUILT_ISO_OK
+- USB_FIRST_BOOT_WRITE_READ_OK
+- USB_PERSISTENCE_OK
+- QEMU_SELFHOST_AND_USB_PERSISTENCE_OK
 
-GitHub Actions checks out the exact submodule commit, verifies the upstream build recipe and required source files, archives the source tree with a SHA-256 checksum, runs the dark-palette unit tests, and then retains the existing boot-image smoke test. The current .img is still generated from the upstream USB bootstrap image; it is **not yet** the output of an automated self-hosted HolyC rebuild. CI applies and archives the Dracula, USB, EdLite syntax-color, and kernel mouse-filter source changes. The Dracula palette, DolDoc defaults, HomeSys startup, menu and wallpaper are patched into the current image; the USB driver, EdLite renderer/lexer, and mouse filter remain source-only until TempleOS compiles a new kernel. CI does not compile that kernel or exercise USB read/write operations. The QEMU smoke-test process is bounded by a 180-second CI timeout so a stalled emulator reports a failure instead of hanging indefinitely.
+The QEMU storage test exercises the project's initial support boundary: a directly attached full-speed UHCI USB Mass Storage Class device using Bulk-Only Transport, SCSI transparent commands, 512-byte sectors, and an MBR partition table. It does not establish support for xHCI-only controllers, USB hubs, UAS, GPT, or every physical flash drive.
 
-## Next integration milestones
-
-- Add a self-hosted QEMU stage that compiles the patched kernel inside TempleOS and packages a new boot image.
-- Attach a second writable USB disk to QEMU, run USBStorageWriteTest, reboot the guest, and require USBStorageVerifyTest to pass before publishing the rebuilt image.
-- Add a deterministic writable QEMU build disk and non-interactive in-guest build/transfer mechanism.
-- Build and smoke-test a fresh ISO/IMG from the patched source tree.
-- Only after the self-host build is stable, add the editor lexer/colorizer, mouse filtering, persistent USB storage path, and WAV/PCM playback to the actual source build.
+EdLite syntax coloring and mouse smoothing are compiled into the same rebuilt kernel. The workflow verifies their source integration and that the kernel builds/boots; it does not yet provide automated pixel-level editor-color or mouse-motion assertions. Those still require interactive testing in the rebuilt guest.
