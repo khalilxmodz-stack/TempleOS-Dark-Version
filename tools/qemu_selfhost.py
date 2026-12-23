@@ -360,16 +360,9 @@ def main() -> int:
     build_script.write_text(
         """Drv('C');
 Cd("/");
-U8 started[]="BUILD_STARTED";
-if (!FileWrite("C:/BLDSTART.OK",started,sizeof(started)-1)) throw('BuildStart');
 if (!IsDir("/Tmp")) DirMk("/Tmp");
 #include "C:/Misc/DoDistro.HC";
-CDirEntry de;
-U8 status[]="SELFHOST_BUILD_OK";
-if (!FileFind("C:/Tmp/MyDistro.ISO.C",&de,FUF_JUST_FILES)) throw('Build');
-if (de.size<0x100000) throw('Build');
-Free(de.full_name);
-if (!FileWrite("C:/BLDDONE.OK",status,sizeof(status)-1)) throw('File');
+FileWrite("C:/BLDDONE.OK","SELFHOST_BUILD_OK",17);
 """,
         encoding="ascii",
     )

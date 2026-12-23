@@ -197,6 +197,7 @@ def patch_embedded_theme_source(
                 marker + "\n"
                 "MountIDEAuto;\n"
                 "FileWrite(\"C:/HOMESTRT.OK\",\"HOME_START_OK\",13);\n"
+"FileWrite(\"C:/BLDSTART.OK\",\"BUILD_STARTED\",13);\n"
                 "if (FileFind(\"C:/BUILDK.HC\",NULL,FUF_JUST_FILES))\n"
                 "  ExeFile(\"C:/BUILDK.HC\");\n"
                 + anchor,
