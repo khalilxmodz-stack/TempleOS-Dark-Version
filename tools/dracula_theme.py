@@ -41,12 +41,18 @@ def theme_source(source: bytes) -> bytes:
     if len(values) != 16:
         raise ValueError(f"Expected 16 palette values, found {len(values)}")
 
+    if all(
+        values[index].group(0).casefold() == replacement.casefold()
+        for index, replacement in DARK_PALETTE_OVERRIDES.items()
+    ):
+        return source
+
     for index, replacement in sorted(DARK_PALETTE_OVERRIDES.items(), reverse=True):
         old = values[index]
         initializer = initializer[:old.start()] + replacement + initializer[old.end():]
 
     updated = text[:match.start()] + initializer + text[match.end():]
-    if updated == text or any(
+    if any(
         value.encode("ascii") not in updated.encode("latin1")
         for value in DARK_PALETTE_OVERRIDES.values()
     ):
