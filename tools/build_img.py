@@ -181,7 +181,10 @@ def patch_embedded_theme_source(
     stored = bytes(inner_iso[offset:offset + old_size])
     compressed = path.casefold().endswith(".z")
     source = arc_expand(stored) if compressed else stored
-    modified_source = patch_theme_source_file(path, source)
+    if selfhost_bootstrap and wanted_path.casefold() == "startos.hc":
+        modified_source = source
+    else:
+        modified_source = patch_theme_source_file(path, source)
     if selfhost_bootstrap and wanted_path.casefold() == "startos.hc":
         text = modified_source.decode("latin1")
         marker = "// TEMPLEOS_SELFHOST_BOOTSTRAP"
