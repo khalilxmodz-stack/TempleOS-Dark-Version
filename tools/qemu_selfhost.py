@@ -169,12 +169,15 @@ def qemu_screenshot(monitor: socket.socket, path: Path) -> None:
     monitor_command(monitor, f"screendump {path.resolve()}", 1.0)
 
 
-def mtype(spec: str, name: str) -> str | None:
-    result = subprocess.run(
-        ["mtype", "-i", spec, f"::/{name}"],
-        text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        errors="replace",
-    )
+def mtype(spec: str, name: str, timeout: int = 3) -> str | None:
+    try:
+        result = subprocess.run(
+            ["mtype", "-i", spec, f"::/{name}"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            errors="replace", timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return None
     return result.stdout if result.returncode == 0 else None
 
 
@@ -253,18 +256,18 @@ def run_selfhost_build(
             build_spec, "HOMESTRT.OK", "HOME_START_OK",
             process, min(timeout, 180), "StartOS hook and IDE mount",
         )
-        print("TEMPLEOS_STARTOS_HOOK_OK")
+        print("TEMPLEOS_STARTOS_HOOK_OK", flush=True)
         wait_for_marker(
             build_spec, "BLDSTART.OK", "B",
             process, min(timeout, 180), "BUILDK.HC launch",
         )
-        print("TEMPLEOS_BUILD_SCRIPT_STARTED")
+        print("TEMPLEOS_BUILD_SCRIPT_STARTED", flush=True)
         wait_for_marker(
             build_spec, "BLDDONE.OK", "SELFHOST_BUILD_OK",
             process, timeout, "in-guest HolyC Compiler/Kernel build",
         )
         qemu_screenshot(monitor, screenshot)
-        print("TEMPLEOS_SELFHOST_BUILD_OK")
+        print("TEMPLEOS_SELFHOST_BUILD_OK", flush=True)
     except Exception as exc:
         save_build_diagnostics(build_spec, work, exc)
         try:
@@ -309,7 +312,7 @@ def run_usb_persistence_test(
             usb_spec, "USBTEST.RES", "USB_WRITE_READ_OK",
             process, timeout, "first USB write/read boot",
         )
-        print("USB_FIRST_BOOT_WRITE_READ_OK")
+        print("USB_FIRST_BOOT_WRITE_READ_OK", flush=True)
         # Reset the VM while leaving the same USB disk attached.
         monitor_command(monitor, "system_reset", 1.0)
         second = wait_for_marker(
@@ -317,7 +320,7 @@ def run_usb_persistence_test(
             process, timeout, "USB persistence after QEMU reboot",
         )
         qemu_screenshot(monitor, screenshot)
-        print("USB_PERSISTENCE_OK")
+        print("USB_PERSISTENCE_OK", flush=True)
     except Exception:
         try:
             qemu_screenshot(monitor, screenshot)
@@ -396,7 +399,7 @@ FileWrite("C:/BLDDONE.OK","SELFHOST_BUILD_OK",17);
         f"iso_sha256={__import__('hashlib').sha256(args.output_iso.read_bytes()).hexdigest()}\\n"
     )
     (work / "SelfHost-USB-Persistence-Report.txt").write_text(report, encoding="ascii")
-    print("QEMU_SELFHOST_AND_USB_PERSISTENCE_OK")
+    print("QEMU_SELFHOST_AND_USB_PERSISTENCE_OK", flush=True)
     return 0
 
 
